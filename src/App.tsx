@@ -57,7 +57,10 @@ export default function App() {
   // Discovery: initial scan + live refresh so hosts appear/disappear as they come and go.
   useEffect(() => {
     let alive = true;
-    const scan = () =>
+    let inFlight = false; // never stack scans on top of each other
+    const scan = () => {
+      if (inFlight) return;
+      inFlight = true;
       discoverHosts()
         .then((h) => {
           if (!alive) return;
@@ -69,7 +72,9 @@ export default function App() {
             return first ? { host: first, model: first.models[0] } : null;
           });
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => { inFlight = false; });
+    };
     scan();
     const t = window.setInterval(scan, isTauri ? 8000 : 15000);
     return () => { alive = false; window.clearInterval(t); };

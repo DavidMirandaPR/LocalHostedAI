@@ -328,7 +328,14 @@ fn access_for(cfg: &HostConfig, ip: &str) -> String {
 
 /// Discover every AI host: local engines first, then LAN beacons.
 #[tauri::command]
-fn discover_hosts() -> Vec<HostInfo> {
+async fn discover_hosts() -> Vec<HostInfo> {
+    // Off the main thread: this blocks on network probes for ~2s per call.
+    tauri::async_runtime::spawn_blocking(discover_hosts_inner)
+        .await
+        .unwrap_or_default()
+}
+
+fn discover_hosts_inner() -> Vec<HostInfo> {
     let mut hosts: Vec<HostInfo> = vec![];
 
     // 1) Local engines on this machine (always fully accessible).
@@ -375,7 +382,13 @@ fn discover_hosts() -> Vec<HostInfo> {
 
 /// Escape hatch for networks that block broadcast: connect by IP directly.
 #[tauri::command]
-fn connect_host(address: String) -> Result<HostInfo, String> {
+async fn connect_host(address: String) -> Result<HostInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || connect_host_inner(&address))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn connect_host_inner(address: &str) -> Result<HostInfo, String> {
     let addr = address.trim().trim_start_matches("http://").trim_end_matches('/');
     let (ip, port) = match addr.split_once(':') {
         Some((h, p)) => (h.to_string(), p.parse::<u16>().map_err(|_| "bad port".to_string())?),
@@ -505,7 +518,14 @@ fn ensure_whisper_model() -> Result<PathBuf, String> {
 
 /// Text-to-speech using the OS voice. Returns base64-encoded WAV.
 #[tauri::command]
-fn tts_say(text: String) -> Result<String, String> {
+async fn tts_say(text: String) -> Result<String, String> {
+    // Off the main thread: `say`/PowerShell take seconds to start and speak.
+    tauri::async_runtime::spawn_blocking(move || tts_say_inner(&text))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn tts_say_inner(text: &str) -> Result<String, String> {
     let out = std::env::temp_dir().join(format!("lha-tts-{}-{}.wav", std::process::id(), rand_suffix()));
     if cfg!(target_os = "macos") {
         Command::new("say")
@@ -582,7 +602,14 @@ fn wav_to_f32(bytes: &[u8]) -> Result<Vec<f32>, String> {
 
 /// Speech-to-text with the in-app whisper.cpp build. Returns the transcript.
 #[tauri::command]
-fn stt_transcribe(wav_b64: String) -> Result<String, String> {
+async fn stt_transcribe(wav_b64: String) -> Result<String, String> {
+    // Off the main thread: model download (first run) + inference are slow.
+    tauri::async_runtime::spawn_blocking(move || stt_transcribe_inner(&wav_b64))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn stt_transcribe_inner(wav_b64: &str) -> Result<String, String> {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     let bytes = STANDARD.decode(wav_b64.trim()).map_err(|e| format!("Bad audio payload: {e}"))?;
     let samples = wav_to_f32(&bytes)?;
@@ -624,7 +651,14 @@ fn stt_transcribe(wav_b64: String) -> Result<String, String> {
 // ---------- hosting on/off + LAN beacon ----------
 
 #[tauri::command]
-fn start_hosting(port: Option<u16>) -> Result<serde_json::Value, String> {
+async fn start_hosting(port: Option<u16>) -> Result<serde_json::Value, String> {
+    // Off the main thread: engine startup can wait up to 10s.
+    tauri::async_runtime::spawn_blocking(move || start_hosting_inner(port))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn start_hosting_inner(port: Option<u16>) -> Result<serde_json::Value, String> {
     let port = port.unwrap_or(11434);
     let cfg = get_config();
 
