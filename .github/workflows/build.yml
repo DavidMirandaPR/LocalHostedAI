@@ -20,8 +20,9 @@ jobs:
             target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.platform }}
     env:
-      # whisper.cpp (via whisper-rs-sys) uses std::filesystem APIs that need >= 10.15;
-      # Rust's default macOS target of 10.13 breaks the CI build otherwise.
+      # whisper.cpp (via whisper-rs-sys) needs std::filesystem APIs from >= 10.15;
+      # the Tauri CLI exports minimumSystemVersion as MACOSX_DEPLOYMENT_TARGET,
+      # so this is also pinned in src-tauri/tauri.conf.json (bundle.macOS).
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v4
@@ -46,10 +47,14 @@ jobs:
         run: npm ci
 
       - name: Build app + installers (Tauri)
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx tauri build --target ${{ matrix.target }}
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
         with:
-          args: --target ${{ matrix.target }}
-          uploadWorkflowArtifacts: true
-          workflowArtifactNamePattern: "LocalHostedAI-${{ matrix.target }}"
+          name: LocalHostedAI-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
