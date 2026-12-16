@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LocalHostedAI — UI Mockups</title>
+<style>
+  :root{
+    --bg:#FAF9F5; --sidebar:#F0EEE6; --panel:#FFFFFF; --border:#E8E6DC;
+    --text:#3D3929; --text-soft:#6E6A5E; --text-faint:#9B968A;
+    --accent:#D97757; --accent-hover:#C2664A; --accent-soft:#F7ECE7;
+    --green:#5E8C61; --red:#C25B4E; --code-bg:#F4F2EA;
+    --serif:Georgia,'Times New Roman',serif;
+    --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;
+  }
+  body.dark{
+    --bg:#262624; --sidebar:#1F1E1C; --panel:#2C2B28; --border:#3A3935;
+    --text:#E8E6DC; --text-soft:#B0ACA0; --text-faint:#7A766B;
+    --accent:#D97757; --accent-hover:#E08A6C; --accent-soft:#3A2E28;
+    --code-bg:#212019;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--sans);background:#141311;color:var(--text);}
+
+  /* ===== mockup switcher chrome (not part of the app) ===== */
+  .mocknav{position:sticky;top:0;z-index:50;background:#0E0D0C;border-bottom:1px solid #2A2825;
+    padding:10px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .mocknav b{color:#D97757;font-size:12px;letter-spacing:.12em;text-transform:uppercase;margin-right:8px}
+  .mocknav button{background:#221F1C;color:#B0ACA0;border:1px solid #3A372F;border-radius:6px;
+    padding:5px 11px;font-size:12px;cursor:pointer;font-family:var(--sans)}
+  .mocknav button.active{background:#D97757;color:#fff;border-color:#D97757}
+  .mocknav .dark-toggle{margin-left:auto}
+
+  /* ===== window frame ===== */
+  .stage{padding:28px;display:flex;justify-content:center}
+  .window{width:1060px;max-width:100%;background:var(--bg);border-radius:14px;overflow:hidden;
+    box-shadow:0 24px 70px rgba(0,0,0,.55);display:flex;flex-direction:column;height:700px}
+  .titlebar{height:38px;background:var(--sidebar);border-bottom:1px solid var(--border);
+    display:flex;align-items:center;padding:0 14px;gap:8px;flex-shrink:0}
+  .dot{width:12px;height:12px;border-radius:50%}
+  .dot.r{background:#FF5F57}.dot.y{background:#FEBC2E}.dot.g{background:#28C840}
+  .titlebar span{flex:1;text-align:center;font-size:12px;color:var(--text-faint)}
+
+  .appbody{display:flex;flex:1;min-height:0}
+
+  /* ===== sidebar ===== */
+  .sidebar{width:250px;background:var(--sidebar);border-right:1px solid var(--border);
+    display:flex;flex-direction:column;padding:14px 10px;gap:10px;flex-shrink:0}
+  .brand{display:flex;align-items:center;gap:8px;padding:2px 6px 8px;font-weight:700;font-size:14px;color:var(--text)}
+  .brand .logo{width:22px;height:22px;border-radius:6px;background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:13px}
+  .newchat{display:flex;align-items:center;gap:8px;background:transparent;border:1px solid var(--border);
+    border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);cursor:pointer;width:100%}
+  .newchat:hover{background:var(--panel)}
+  .searchbox{border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:12.5px;
+    color:var(--text-faint);background:transparent}
+  .convlist{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;margin-top:4px}
+  .convlabel{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);padding:8px 8px 4px}
+  .conv{padding:8px 10px;border-radius:7px;font-size:13px;color:var(--text-soft);cursor:pointer;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .conv:hover{background:var(--panel)}
+  .conv.active{background:var(--panel);color:var(--text);font-weight:600}
+  .usercard{display:flex;align-items:center;gap:9px;border-top:1px solid var(--border);padding-top:10px;cursor:pointer}
+  .avatar{width:28px;height:28px;border-radius:50%;background:#7A9E7E;color:#fff;font-size:12px;
+    display:flex;align-items:center;justify-content:center;font-weight:600}
+  .usercard .uname{font-size:13px;color:var(--text)}
+  .usercard .urole{font-size:11px;color:var(--text-faint)}
+  .gear{margin-left:auto;color:var(--text-soft);font-size:15px}
+
+  /* ===== main pane ===== */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+  .chatheader{height:52px;border-bottom:1px solid var(--border);display:flex;align-items:center;
+    padding:0 20px;gap:10px;background:var(--bg)}
+  .modelpicker{display:flex;align-items:center;gap:8px;border:1px solid var(--border);background:var(--panel);
+    border-radius:9px;padding:7px 12px;font-size:13px;color:var(--text);cursor:pointer}
+  .modelpicker:hover{border-color:var(--text-faint)}
+  .statusdot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+  .hostbadge{font-size:11px;color:var(--text-faint);border-left:1px solid var(--border);padding-left:9px}
+  .chev{color:var(--text-faint);font-size:10px}
+
+  .chatarea{flex:1;overflow-y:auto;padding:34px 0;display:flex;flex-direction:column;align-items:center}
+  .thread{width:min(680px,92%);display:flex;flex-direction:column;gap:26px}
+
+  /* empty state */
+  .hero{text-align:center;margin-top:70px}
+  .hero h1{font-family:var(--serif);font-weight:400;font-size:34px;color:var(--text)}
+  .hero p{color:var(--text-soft);font-size:15px;margin-top:12px;line-height:1.6}
+  .suggestions{display:flex;flex-direction:column;gap:10px;margin:38px auto 0;width:min(560px,94%)}
+  .sugg{border:1px solid var(--border);background:var(--panel);border-radius:12px;padding:13px 16px;
+    font-size:13.5px;color:var(--text-soft);cursor:pointer;text-align:left;display:flex;justify-content:space-between}
+  .sugg:hover{border-color:var(--accent)}
+  .sugg span:last-child{color:var(--text-faint)}
+
+  /* messages */
+  .msg{display:flex;gap:14px}
+  .msg .avatar{flex-shrink:0;margin-top:2px}
+  .msg.user .avatar{background:#5B7FA6}
+  .msg.ai .avatar{border-radius:8px;background:var(--accent)}
+  .mname{font-size:12.5px;font-weight:600;color:var(--text);margin-bottom:5px;display:flex;gap:8px;align-items:center}
+  .mname .src{font-weight:400;font-size:11px;color:var(--text-faint)}
+  .mbody{font-family:var(--serif);font-size:15.5px;line-height:1.65;color:var(--text)}
+  .mbody p+p{margin-top:12px}
+  .msg.user .mbody{font-family:var(--sans);font-size:14.5px}
+  pre.codeblock{background:var(--code-bg);border:1px solid var(--border);border-radius:9px;
+    padding:14px 16px;margin-top:12px;font-family:'SF Mono',Menlo,Consolas,monospace;font-size:12.5px;
+    line-height:1.55;overflow-x:auto;color:var(--text)}
+  .codehead{display:flex;justify-content:space-between;background:#EDEAE0;border:1px solid var(--border);
+    border-bottom:none;border-radius:9px 9px 0 0;padding:6px 12px;font-size:11.5px;color:var(--text-soft);margin-top:12px}
+  body.dark .codehead{background:#24231E}
+  pre.codeblock.topless{border-radius:0 0 9px 9px;margin-top:0}
+  .caret{display:inline-block;width:8px;height:17px;background:var(--accent);vertical-align:text-bottom;
+    animation:blink 1s step-start infinite;border-radius:1px}
+  @keyframes blink{50%{opacity:0}}
+
+  /* composer */
+  .composerwrap{padding:14px 26px 20px;display:flex;flex-direction:column;align-items:center}
+  .composer{width:min(680px,94%);background:var(--panel);border:1px solid var(--border);border-radius:16px;
+    padding:13px 14px;display:flex;gap:10px;align-items:flex-end;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+  .composer textarea{flex:1;border:none;background:transparent;resize:none;font-family:var(--sans);
+    font-size:14.5px;color:var(--text);outline:none;height:24px;line-height:24px}
+  .sendbtn{width:34px;height:34px;border-radius:9px;border:none;background:var(--accent);color:#fff;
+    font-size:15px;cursor:pointer;flex-shrink:0}
+  .stopbtn{background:var(--text)!important;color:var(--bg)!important}
+  .composernote{text-align:center;font-size:11px;color:var(--text-faint);margin-top:9px}
+
+  /* ===== model picker dropdown ===== */
+  .pickerpop{position:absolute;top:56px;left:20px;width:340px;background:var(--panel);border:1px solid var(--border);
+    border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.18);z-index:20;overflow:hidden}
+  .pickerpop .phead{padding:11px 14px;font-size:11px;text-transform:uppercase;letter-spacing:.07em;
+    color:var(--text-faint);border-bottom:1px solid var(--border)}
+  .hostgroup{padding:8px 6px}
+  .hostrow{display:flex;align-items:center;gap:8px;padding:5px 9px;font-size:12.5px;font-weight:600;color:var(--text)}
+  .hostrow .sub{font-weight:400;font-size:11px;color:var(--text-faint)}
+  .modelopt{display:flex;align-items:center;gap:9px;padding:8px 10px 8px 26px;border-radius:8px;cursor:pointer;font-size:13.5px}
+  .modelopt:hover{background:var(--sidebar)}
+  .modelopt.selected{background:var(--accent-soft);color:var(--accent)}
+  .modelopt .meta{margin-left:auto;font-size:11px;color:var(--text-faint)}
+  .checkmark{color:var(--accent);font-weight:700}
+  .pfoot{border-top:1px solid var(--border);padding:10px 14px;font-size:11.5px;color:var(--text-faint);line-height:1.5}
+
+  /* ===== settings ===== */
+  .settingsbody{flex:1;display:flex;min-height:0}
+  .setnav{width:220px;background:var(--sidebar);border-right:1px solid var(--border);padding:26px 14px;
+    display:flex;flex-direction:column;gap:3px;flex-shrink:0}
+  .setnav h3{font-size:15px;color:var(--text);padding:0 10px 12px}
+  .setnav a{padding:8px 10px;border-radius:7px;font-size:13.5px;color:var(--text-soft);cursor:pointer;text-decoration:none}
+  .setnav a:hover{background:var(--panel)}
+  .setnav a.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .setcontent{flex:1;padding:34px 42px;overflow-y:auto;background:var(--bg)}
+  .setcontent h2{font-size:20px;color:var(--text);margin-bottom:4px}
+  .setcontent .desc{font-size:13px;color:var(--text-soft);margin-bottom:26px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:18px;max-width:640px}
+  .card h4{font-size:14px;color:var(--text);margin-bottom:4px;display:flex;align-items:center;gap:8px}
+  .card .cdesc{font-size:12.5px;color:var(--text-soft);line-height:1.5;margin-bottom:14px}
+
+  /* toggle switch */
+  .switch{position:relative;width:44px;height:25px;flex-shrink:0;display:inline-block}
+  .switch input{opacity:0;width:0;height:0}
+  .slider{position:absolute;inset:0;background:#C9C5B8;border-radius:25px;transition:.2s;cursor:pointer}
+  .slider:before{content:"";position:absolute;width:19px;height:19px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+  .switch input:checked + .slider{background:var(--accent)}
+  .switch input:checked + .slider:before{transform:translateX(19px)}
+
+  .rowline{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-top:1px solid var(--border);font-size:13.5px;color:var(--text)}
+  .rowline:first-of-type{border-top:none}
+  .rowline .sub{font-size:11.5px;color:var(--text-faint);margin-top:2px}
+
+  .serverstat{display:flex;gap:26px;background:var(--sidebar);border-radius:9px;padding:13px 16px;margin-bottom:4px}
+  .serverstat div b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-faint);margin-bottom:3px}
+  .serverstat div span{font-size:13.5px;color:var(--text);font-family:'SF Mono',Menlo,monospace}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:#EAF2EA;color:var(--green);border-radius:20px;
+    padding:3px 11px;font-size:12px;font-weight:600}
+  body.dark .pill{background:#2A332B}
+
+  .devrow{display:flex;align-items:center;gap:11px;padding:11px 0;border-top:1px solid var(--border)}
+  .btn{border-radius:8px;padding:6px 14px;font-size:12.5px;cursor:pointer;border:1px solid var(--border);background:var(--panel);color:var(--text)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.danger-ghost{color:var(--red)}
+
+  select.inp,input.inp[type=text]{border:1px solid var(--border);border-radius:8px;padding:7px 10px;
+    font-size:13px;background:var(--panel);color:var(--text);font-family:var(--sans)}
+
+  .radio-group{display:flex;gap:10px}
+  .radio-card{flex:1;border:1.5px solid var(--border);border-radius:10px;padding:13px;text-align:center;
+    font-size:13px;color:var(--text-soft);cursor:pointer;background:var(--panel)}
+  .radio-card.sel{border-color:var(--accent);color:var(--accent);font-weight:600}
+
+  /* offline banner */
+  .banner{background:#FBF3E4;border:1px solid #EBD9B4;color:#8A6D2F;font-size:12.5px;
+    padding:9px 14px;display:flex;gap:8px;align-items:center}
+  body.dark .banner{background:#332C1E;border-color:#4A3F28;color:#D8BC7E}
+
+  /* ===== artifacts pane (code area) ===== */
+  .artifactpane{width:400px;background:var(--panel);border-left:1px solid var(--border);
+    display:flex;flex-direction:column;flex-shrink:0}
+  .artheader{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:9px}
+  .artheader .atype{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--accent);background:var(--accent-soft);border-radius:5px;padding:3px 8px}
+  .artheader b{font-size:14px;color:var(--text)}
+  .artclose{margin-left:auto;color:var(--text-faint);cursor:pointer;font-size:16px}
+  .arttabs{display:flex;gap:2px;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--sidebar)}
+  .arttab{font-size:11.5px;color:var(--text-soft);padding:4px 10px;border-radius:6px;cursor:pointer}
+  .arttab.active{background:var(--panel);color:var(--text);font-weight:600;border:1px solid var(--border)}
+  .artbody{flex:1;overflow-y:auto;padding:14px}
+  .artbody pre{background:var(--code-bg);border:1px solid var(--border);border-radius:9px;padding:13px 15px;
+    font-family:'SF Mono',Menlo,Consolas,monospace;font-size:12px;line-height:1.6;color:var(--text);overflow-x:auto;white-space:pre}
+  .artactions{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--border)}
+  .codeblock.clickable{cursor:pointer;position:relative}
+  .codeblock.clickable:hover{border-color:var(--accent)}
+  .openartifact{position:absolute;top:7px;right:9px;font-size:10.5px;color:var(--text-faint);
+    background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:2px 7px}
+
+  /* ===== session meter in chat header ===== */
+  .sessionmeter{margin-left:auto;display:flex;align-items:center;gap:9px;font-size:11.5px;color:var(--text-soft)}
+  .ctxbar{width:86px;height:5px;background:var(--border);border-radius:4px;overflow:hidden}
+  .ctxfill{height:100%;width:38%;background:var(--green);border-radius:4px}
+  .sessionmeter a{color:var(--accent);text-decoration:none;font-weight:600}
+
+  /* ===== chat/code mode switcher + code-mode task views ===== */
+  .modetoggle{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin:2px 4px 6px}
+  .modetoggle button{flex:1;padding:7px 0;font-size:12.5px;border:none;background:transparent;color:var(--text-soft);cursor:pointer;font-family:var(--sans)}
+  .modetoggle button.active{background:var(--accent);color:#fff;font-weight:600}
+  .tstat{font-size:10px;flex-shrink:0;width:14px;text-align:center}
+  .tstat.ok{color:var(--green)}.tstat.run{color:#D9A441}.tstat.arch{color:var(--text-faint)}
+  .conv.taskrow{display:flex;gap:8px;align-items:center}
+  .hostslots{padding:6px 10px;font-size:11.5px;color:var(--text-faint);display:flex;gap:7px;align-items:center}
+  .pillgreen{background:#EAF2EA;color:var(--green);border-radius:20px;padding:3px 11px;font-size:11.5px;font-weight:600}
+  body.dark .pillgreen{background:#2A332B}
+  .agentline{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text-faint);width:min(720px,94%)}
+  .spin{width:11px;height:11px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--accent);display:inline-block;animation:spinz 1s linear infinite}
+  @keyframes spinz{to{transform:rotate(360deg)}}
+  .diffcard{width:min(720px,94%);background:var(--panel);border:1px solid var(--border);border-radius:11px;overflow:hidden}
+  .diffhead{display:flex;align-items:center;gap:9px;padding:9px 13px;font-size:12.5px;color:var(--text);
+    background:var(--sidebar);border-bottom:1px solid var(--border)}
+  .diffhead .mono,.statsrow{font-family:'SF Mono',Menlo,Consolas,monospace}
+  .diffhead .filesbadge{margin-left:auto;font-size:10.5px;color:var(--text-faint)}
+  table.diff{width:100%;border-collapse:collapse;font-family:'SF Mono',Menlo,Consolas,monospace;font-size:11.5px;line-height:1.6}
+  table.diff td{padding:1px 10px;white-space:pre;color:var(--text)}
+  table.diff td.gut{color:var(--text-faint);text-align:right;width:34px;user-select:none;background:var(--sidebar)}
+  table.diff td.add{background:rgba(94,140,97,.16)}
+  table.diff td.del{background:rgba(194,91,78,.15)}
+  .statsrow{display:flex;gap:20px;padding:9px 13px;font-size:10.5px;color:var(--text-faint);border-top:1px solid var(--border);flex-wrap:wrap}
+  .statsrow b{color:var(--text-soft)}
+
+  /* ===== projects view ===== */
+  .projgrid{display:flex;flex-direction:column;gap:12px;max-width:680px}
+  .projcard{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:17px 19px;cursor:pointer}
+  .projcard:hover{border-color:var(--accent)}
+  .projcard h5{font-size:14.5px;color:var(--text);display:flex;align-items:center;gap:9px}
+  .projcard .pmeta{font-size:12px;color:var(--text-faint);margin-top:6px;display:flex;gap:14px}
+  .projicon{width:30px;height:30px;border-radius:8px;background:var(--accent-soft);color:var(--accent);
+    display:flex;align-items:center;justify-content:center;font-size:14px}
+  .filechip{display:inline-flex;align-items:center;gap:6px;background:var(--sidebar);border:1px solid var(--border);
+    border-radius:7px;padding:5px 10px;font-size:12px;color:var(--text-soft);margin:3px 4px 0 0}
+
+  .screen{display:none}
+  .screen.show{display:flex;flex-direction:column;flex:1;min-height:0}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="mocknav">
+  <b>UI Mockup</b>
+  <button class="active" onclick="go('s-chat',this)">1 · Chat (empty)</button>
+  <button onclick="go('s-conv',this)">2 · Conversation</button>
+  <button onclick="go('s-picker',this)">3 · Model picker</button>
+  <button onclick="go('s-artifact',this)">4 · Code pane (artifact)</button>
+  <button onclick="go('s-projects',this)">5 · Projects &amp; sessions</button>
+  <button onclick="go('s-code',this)">6 · Code mode (task view)</button>
+  <button onclick="go('s-hosting',this)">7 · Settings — Hosting</button>
+  <button onclick="go('s-general',this)">8 · Settings — General</button>
+  <button class="dark-toggle" onclick="document.body.classList.toggle('dark')">◐ Dark mode</button>
+  <a href="ui-comparison.html" style="margin-left:10px;color:#D97757;font-size:12px;text-decoration:none;border:1px solid #4A3B33;border-radius:6px;padding:5px 11px">⇄ Claude vs Codex comparison</a>
+</div>
+
+<!-- ============ SCREEN 1: CHAT EMPTY (CLIENT MODE) ============ -->
+<div class="stage screen show" id="s-chat">
+  <div class="window">
+    <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>LocalHostedAI</span></div>
+    <div class="appbody">
+      <aside class="sidebar">
+        <div class="brand"><span class="logo">✳</span> LocalHostedAI</div>
+        <div class="modetoggle">
+          <button class="active" onclick="go('s-chat',null)">💬 Chat</button>
+          <button onclick="go('s-code',null)">⌘ Code</button>
+        </div>
+        <button class="newchat">＋ &nbsp;New chat</button>
+        <div class="searchbox">Search chats…</div>
+        <div class="convlist">
+          <div class="convlabel">Today</div>
+          <div class="conv active">Roadmap planning</div>
+          <div class="conv">Python bug fix</div>
+          <div class="convlabel">Previous 7 days</div>
+          <div class="conv">Recipe ideas for dinner</div>
+          <div class="conv">Home server setup help</div>
+        </div>
+        <div class="usercard"><span class="avatar">D</span><div><div class="uname">David</div><div class="urole">2 hosts on network</div></div><span class="gear">⚙</span></div>
+      </aside>
+      <main class="main">
+        <div class="chatheader">
+          <div class="modelpicker"><span class="statusdot"></span> Qwen3 14B <span class="hostbadge">David's Mac · online</span> <span class="chev">▼</span></div>
+        </div>
+        <div class="chatarea">
+          <div class="hero">
+            <h1>Good evening, David.</h1>
+            <p>You're connected to models hosted on your local network.<br>No accounts. No API keys. Everything stays in your home.</p>
+            <div class="suggestions">
+              <div class="sugg"><span>Summarize the roadmap doc in my repo</span><span>→</span></div>
+              <div class="sugg"><span>Explain how mDNS discovery works</span><span>→</span></div>
+              <div class="sugg"><span>Draft a weekly grocery list</span><span>→</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="composerwrap">
+          <div class="composer">
+            <textarea placeholder="Message Qwen3 14B on David's Mac…"></textarea>
+            <button class="sendbtn">↑</button>
+          </div>
+          <div class="composernote">Responses are generated by a model hosted on your LAN — check the host for accuracy.</div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SCREEN 2: ACTIVE CONVERSATION ============ -->
+<div class="stage screen" id="s-conv">
+  <div class="window">
+    <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>LocalHostedAI</span></div>
+    <div class="appbody">
+      <aside class="sidebar">
+        <div class="brand"><span class="logo">✳</span> LocalHostedAI</div>
+        <button class="newchat">＋ &nbsp;New chat</button>
+        <div class="searchbox">Search chats…</div>
+        <div class="convlist">
+          <div class="convlabel">Today</div>
+          <div class="conv active">Python bug fix</div>
+          <div class="conv">Recipe ideas for dinner</div>
+          <div class="convlabel">Previous 7 days</div>
+          <div class="conv">Home server setup help</div>
+        </div>
+        <div class="usercard"><span class="avatar">D</span><div><div class="uname">David</div><div class="urole">2 hosts on network</div></div><span class="gear">⚙</span></div>
+      </aside>
+      <main class="main">
+        <div class="chatheader">
+          <div class="modelpicker"><span class="statusdot"></span> Qwen3 14B <span class="hostbadge">David's Mac · online</span> <span class="chev">▼</span></div>
+        </div>
+        <div class="chatarea">
+          <div class="thread">
+            <div class="msg user"><span class="avatar">D</span><div>
+              <div class="mname">David</div>
+              <div class="mbody">Write a Python function that merges two sorted lists.</div>
+            </div></div>
+            <div class="msg ai"><span class="avatar">✳</span><div>
+              <div class="mname">Qwen3 14B <span class="src">via David's Mac · 24 tok/s</span></div>
+              <div class="mbody">
+                <p>Sure — since both lists are already sorted you can merge them in linear time using the standard two-pointer technique from merge sort:</p>
+                <div class="codehead"><span>merge.py</span><span>⧉ Copy</span></div>
+<pre class="codeblock topless">def merge_sorted(a, b):
+    out = []
+    i = j = 0
+    while i &lt; len(a) and j &lt; len(b):
+        if a[i] &lt;= b[j]:
+            out.append(a[i]); i += 1
+        else:
+            out.append(b[j]); j += 1
+    out.extend(a[i:])
+    out.extend(b[j:])
+    return out</pre>
+                <p>This runs in O(n + m). If you'd rather lean on the standard library, <code style="background:var(--code-bg);padding:1px 5px;border-radius:4px;font-size:.85em">heapq.merge(*lists)</code> does the same thing lazily.<span class="caret"></span></p>
+              </div>
+            </div></div>
+          </div>
+        </div>
+        <div class="composerwrap">
+          <div class="composer">
+            <textarea placeholder="Message Qwen3 14B…"></textarea>
+            <button class="sendbtn stopbtn">■</button>
+          </div>
+          <div class="composernote">Streaming from David's Mac · 192.168.1.42:8080 — press ■ to stop generating.</div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SCREEN 3: MODEL PICKER OPEN + DISCOVERY ============ -->
+<div class="stage screen" id="s-picker">
+  <div class="window">
+    <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>LocalHostedAI</span></div>
+    <div class="appbody" style="position:relative">
+      <aside class="sidebar">
+        <div class="brand"><span class="logo">✳</span> LocalHostedAI</div>
+        <button class="newchat">＋ &nbsp;New chat</button>
+        <div class="searchbox">Search chats…</div>
+        <div class="convlist">
+          <div class="convlabel">Today</div>
+          <div class="conv active">Roadmap planning</div>
+          <div class="conv">Python bug fix</div>
+        </div>
+        <div class="usercard"><span class="avatar">D</span><div><div class="uname">David</div><div class="urole">2 hosts on network</div></div><span class="gear">⚙</span></div>
+      </aside>
+      <main class="main">
+        <div class="chatheader" style="position:relative">
+          <div class="modelpicker" style="border-color:var(--accent)"><span class="statusdot"></span> Qwen3 14B <span class="hostbadge">David's Mac · online</span> <span class="chev">▲</span></div>
+
+          <div class="pickerpop">
+            <div class="phead">Models on your network — auto-discovered</div>
+            <div class="hostgroup">
+              <div class="hostrow"><span class="statusdot"></span> David's Mac <span class="sub">· macOS · hosting</span></div>
+              <div class="modelopt selected"><span class="checkmark">✓</span> Qwen3 14B <span class="meta">8.2 GB · Q4_K_M</span></div>
+              <div class="modelopt">Llama 3.1 8B <span class="meta">4.7 GB · busy</span></div>
+            </div>
+            <div class="hostgroup" style="border-top:1px solid var(--border)">
+              <div class="hostrow"><span class="statusdot"></span> Office-PC <span class="sub">· Windows 11 · hosting</span></div>
+              <div class="modelopt">Mistral Small 3 <span class="meta">2.1 GB · Q4</span></div>
+              <div class="modelopt">Phi-4 14B <span class="meta">9.1 GB · Q4_K_M</span></div>
+            </div>
+            <div class="hostgroup" style="border-top:1px solid var(--border)">
+              <div class="hostrow"><span class="statusdot" style="background:#C9C5B8"></span> Home-Server <span class="sub">· offline · asleep</span></div>
+            </div>
+            <div class="pfoot">Hosts appear automatically via local-network discovery.<br>No host showing? Make sure both devices are on the same Wi‑Fi and hosting is enabled.</div>
+          </div>
+        </div>
+        <div class="chatarea">
+          <div class="hero" style="margin-top:100px;opacity:.45">
+            <h1>Choose any model on your network</h1>
+            <p>Selecting a model starts a new conversation with that host.</p>
+          </div>
+        </div>
+        <div class="composerwrap">
+          <div class="composer" style="opacity:.5">
+            <textarea placeholder="Pick a model to start chatting…"></textarea>
+            <button class="sendbtn">↑</button>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SCREEN 6: CODE PANE (ARTIFACT) OPEN ============ -->
+<div class="stage screen" id="s-artifact">
+  <div class="window">
+    <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>LocalHostedAI</span></div>
+    <div class="appbody">
+      <aside class="sidebar" style="width:210px">
+        <div class="brand"><span class="logo">✳</span> LocalHostedAI</div>
+        <button class="newchat">＋ &nbsp;New chat</button>
+        <div class="convlist">
+          <div class="convlabel">Today</div>
+          <div class="conv active" style="padding-left:22px">⌄ Python bug fix</div>
+          <div class="conv" style="padding-left:34px;font-size:12.5px">merge_sorted() helper</div>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="chatheader">
+          <div class="modelpicker"><span class="statusdot"></span> Qwen3 14B <span class="hostbadge">David's Mac · online</span> <span class="chev">▼</span></div>
+          <div class="sessionmeter" title="How much of the host model's context window this session uses">
+            Session · 6 msgs<div class="ctxbar"><div class="ctxfill"></div></div><span>3.1k/8k ctx</span><a href="#">Reset</a>
+          </div>
+        </div>
+        <div class="chatarea" style="align-items:flex-start;padding:26px 24px">
+          <div class="thread" style="width:100%">
+            <div class="msg user"><span class="avatar">D</span><div>
+              <div class="mname">David</div>
+              <div class="mbody">Write a Python function that merges two sorted lists, then add unit tests for it.</div>
+            </div></div>
+            <div class="msg ai"><span class="avatar">✳</span><div style="min-width:0;flex:1">
+              <div class="mname">Qwen3 14B <span class="src">via David's Mac · 24 tok/s</span></div>
+              <div class="mbody">
+                <p>Here are both files. The open artifact pane shows the full code — you can copy, download, or send it back to the model for changes.</p>
+                <div style="display:flex;gap:10px;margin-top:4px">
+                  <div style="flex:1;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--panel)">
+                    <div class="codehead" style="margin-top:0;border-radius:0"><span>merge.py</span><span>⧉</span></div>
+                    <pre class="codeblock clickable topless" style="border:none;border-radius:0">def merge_sorted(a, b):
+    out = []
+    i = j = 0
+    ...
+<span class="openartifact">Open ⧉</span></pre>
+                  </div>
+                  <div style="flex:1;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--panel)">
+                    <div class="codehead" style="margin-top:0;border-radius:0"><span>test_merge.py</span><span>⧉</span></div>
+                    <pre class="codeblock clickable topless" style="border:none;border-radius:0">import unittest
+from merge import merge_sorted
+
+class TestMerge(unittest.TestCase):
+    def test_basic(self): ...
+<span class="openartifact">Open ⧉</span></pre>
+                  </div>
+                </div>
+              </div>
+            </div></div>
+          </div>
+        </div>
+        <div class="composerwrap">
+          <div class="composer">
+            <textarea placeholder="Ask for changes to merge.py or test_merge.py…"></textarea>
+            <button class="sendbtn">↑</button>
+          </div>
+          <div class="composernote">Artifacts live on this device — edits are sent back to the host model when you ask.</div>
+        </div>
+      </main>
+
+      <!-- Code / artifact pane -->
+      <aside class="artifactpane">
+        <div class="artheader"><span class="atype">Code</span><b>merge.py</b><span class="artclose">✕</span></div>
+        <div class="arttabs">
+          <span class="arttab active">merge.py · v2</span>
+          <span class="arttab">test_merge.py · v1</span>
+          <span class="arttab" style="color:var(--text-faint)">＋ new</span>
+        </div>
+        <div class="artbody">
+<pre>def merge_sorted(a, b):
+    """Merge two sorted lists into one sorted list.
+
+    Runs in O(n + m) using the two-pointer technique.
+    """
+    out = []
+    i = j = 0
+    while i &lt; len(a) and j &lt; len(b):
+        if a[i] &lt;= b[j]:
+            out.append(a[i]); i += 1
+        else:
+            out.append(b[j]); j += 1
+    out.extend(a[i:])
+    out.extend(b[j:])
+    return out</pre>
+        </div>
+        <div class="artactions">
+          <button class="btn primary">⧉ Copy</button>
+          <button class="btn">↓ Download</button>
+          <button class="btn">↺ v1 → v2 diff</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SCREEN: PROJECTS & SESSIONS ============ -->
+<div class="stage screen" id="s-projects">
+  <div class="window">
+    <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>LocalHostedAI</span></div>
+    <div class="appbody">
+      <aside class="sidebar">
+        <div class="brand"><span class="logo">✳</span> LocalHostedAI</div>
+        <button class="newchat">＋ &nbsp;New chat</button>
+        <div class="searchbox">Search chats…</div>
+        <div class="convlist">
+          <div class="convlabel">Projects</div>
+          <div class="conv active">⌂ LocalHostedAI app</div>
+          <div class="conv" style="padding-left:20px">merge_sorted() helper</div>
+          <div class="conv" style="padding-left:20px">Roadmap planning</div>
+          <div class="conv" style="padding-left:20px">Phase 0 spike notes</div>
+          <div class="conv">⌂ Home lab</div>
+          <div class="convlabel">All chats</div>
+          <div class="conv">Recipe ideas for dinner</div>
+        </div>
+        <div class="usercard"><span class="avatar">D</span><div><div class="uname">David</div><div class="urole">2 hosts on network</div></div><span class="gear">⚙</span></div>
+      </aside>
+      <main class="main">
+        <div class="chatheader">
+          <div style="font-size:15px;font-weight:700;color:var(--text)">⌂ LocalHostedAI app</div>
+          <span style="font-size:12px;color:var(--text-faint)">3 chats · 2 files · session shared with Maria's MacBook</span>
+          <div class="sessionmeter">
+            Project context<div class="ctxbar"><div class="ctxfill" style="width:64%;background:#D9A441"></div></div><span>5.1k/8k ctx</span><a href="#">Compact</a>
+          </div>
+        </div>
+        <div class="chatarea" style="align-items:flex-start;padding:30px 32px">
+          <div style="width:min(720px,100%)">
+            <div class="card" style="max-width:none">
+              <h4>Project instructions <span style="font-weight:400;font-size:11.5px;color:var(--text-faint)">(sent as system prompt to whichever host serves the chat)</span></h4>
+              <div class="cdesc">You are assisting with the LocalHostedAI desktop app. Prefer Tauri v2 + React. Keep answers concise.</div>
+            </div>
+            <div class="card" style="max-width:none">
+              <h4>Project files &amp; knowledge</h4>
+              <div class="cdesc">Attached to every chat in this project and sent to the host model as context.</div>
+              <span class="filechip">📄 docs/ROADMAP.md · 6 KB</span>
+              <span class="filechip">🖼 architecture.png · 210 KB</span>
+              <span class="filechip" style="color:var(--accent);border-style:dashed;cursor:pointer">＋ Add files…</span>
+            </div>
+            <div class="card" style="max-width:none">
+              <h4>Sessions in this project</h4>
+              <div class="cdesc">Each chat keeps its own session on the host (KV cache + context). Compacting or resetting frees host memory for other devices.</div>
+              <div class="rowline"><div>merge_sorted() helper<div class="sub">Qwen3 14B via David's Mac · last active 2 min ago</div></div>
+                <button class="btn">Open</button>&nbsp;<button class="btn danger-ghost">Reset session</button></div>
+              <div class="rowline"><div>Roadmap planning<div class="sub">Qwen3 14B via David's Mac · idle 1 h — host cache released</div></div>
+                <button class="btn">Open</button>&nbsp;<button class="btn danger-ghost">Reset session</button></div>
+              <div class="rowline"><div>Phase 0 spike notes<div class="sub">Mistral Small via Office-PC · idle 2 d — archived</div></div>
+                <button class="btn">Open</button>&nbsp;<button class="btn danger-ghost">Reset session</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="composerwrap">
+          <div class="composer">
+            <textarea placeholder="Message in LocalHostedAI app project — uses Qwen3 14B on David's Mac…"></textarea>
+            <button class="sendbtn">↑</button>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SCREEN 7: CODE MODE (TASK VIEW) ============ -->
+<div class="stage screen" id="s-code">
+  <div class="window">
+    <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>LocalHostedAI — Code mode</span></div>
+    <div class="appbody">
+      <aside class="sidebar">
+        <div class="brand"><span class="logo">✳</span> LocalHostedAI</div>
+        <div class="modetoggle">
+          <button onclick="go('s-chat',null)">💬 Chat</button>
+          <button class="active" onclick="go('s-code',null)">⌘ Code</button>
+        </div>
+        <button class="newchat">＋ &nbsp;New task</button>
+        <div class="convlist">
+          <div class="convlabel">Tasks</div>
+          <div class="conv taskrow active"><span class="tstat ok">✓</span> merge sorted lists + tests</div>
+          <div class="conv taskrow"><span class="tstat run">●</span> refactor http client <span style="margin-left:auto;font-size:10px;color:#D9A441">running</span></div>
+          <div class="conv taskrow"><span class="tstat arch">–</span> grocery list script</div>
+          <div class="convlabel" style="margin-top:8px">Host capacity</div>
+          <div class="hostslots"><span class="statusdot"></span> David's Mac · 1 slot free</div>
+          <div class="hostslots"><span class="statusdot" style="background:#D9A441"></span> Office-PC · busy (2/2)</div>
+        </div>
+        <div class="usercard"><span class="avatar">D</span><div><div class="uname">David</div><div class="urole">2 hosts on network</div></div><span class="gear">⚙</span></div>
+      </aside>
+      <main class="main">
+        <div class="chatheader" style="justify-content:space-between">
+          <div style="display:flex;align-items:center;gap:10px">
+            <b style="font-size:14.5px;color:var(--text)">merge sorted lists + tests</b>
+            <span class="pillgreen">✓ completed · 18s</span>
+          </div>
+          <div class="sessionmeter" title="Agent session on the host">
+            Slot #1 · ctx<div class="ctxbar"><div class="ctxfill"></div></div><span>1.9k/8k</span><a href="#">Release</a>
+          </div>
+        </div>
+        <div class="chatarea" style="align-items:flex-start;padding:26px 0;gap:16px">
+          <div style="width:min(720px,94%);background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:12px 15px;font-size:13.5px;color:var(--text)">
+            <b style="display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--accent);margin-bottom:5px">You — 20:41</b>
+            Write a Python function that merges two sorted lists, and add tests.
+          </div>
+          <div class="agentline"><span class="spin"></span> Agent session on David's Mac · KV cache slot #1 · Qwen3 14B via localhost
+            &nbsp;·&nbsp;<a href="#" style="color:var(--accent);text-decoration:none;font-weight:600">Stop task</a></div>
+          <div class="diffcard">
+            <div class="diffhead">✎ wrote 2 files <span class="mono" style="font-size:11px;color:var(--text-soft)">merge.py, test_merge.py</span><span class="filesbadge">+34 −0 lines · view all ⧉</span></div>
+            <table class="diff">
+              <tr><td class="gut">1</td><td class="add">+def merge_sorted(a, b):</td></tr>
+              <tr><td class="gut">2</td><td class="add">+    """Merge two sorted lists. O(n + m)."""</td></tr>
+              <tr><td class="gut">3</td><td class="add">+    out, i, j = [], 0, 0</td></tr>
+              <tr><td class="gut">4</td><td class="add">+    while i &lt; len(a) and j &lt; len(b):</td></tr>
+              <tr><td class="gut">5</td><td class="del">-    # v1 (naive): return sorted(a + b)</td></tr>
+              <tr><td class="gut">6</td><td class="add">+        if a[i] &lt;= b[j]: out.append(a[i]); i += 1</td></tr>
+              <tr><td class="gut">7</td><td class="add">+        else: out.append(b[j]); j += 1</td></tr>
+            </table>
+            <div class="statsrow"><span>in <b>1,204</b> tok</span><span>out <b>861</b> tok</span><span><b>24.1</b> tok/s</span><span>TTFT <b>310ms</b></span><span>KV cache hit <b>92%</b></span><span style="margin-left:auto"><a href="#" style="color:var(--accent)">↺ v1 → v2 diff</a></span></div>
+          </div>
+        </div>
+        <div class="composerwrap">
+          <div class="composer">
+            <textarea placeholder="$ ask for changes or run tests…" style="font-family:'SF Mono',Menlo,monospace;font-size:13px"></textarea>
+            <button class="sendbtn">↑</button>
+          </div>
+          <div class="composernote">Code mode tasks keep their session on the host until you Release it — idle 30m releases automatically.</div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SCREEN: SETTINGS — HOSTING ============ -->
+<div class="stage screen" id="s-hosting">
+  <div class="window">
+    <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>Settings</span></div>
+    <div class="settingsbody">
+      <nav class="setnav">
+        <h3>Settings</h3>
+        <a onclick="go('s-general',null)">General</a>
+        <a class="active">Hosting</a>
+        <a>Data &amp; Storage</a>
+        <a>About</a>
+      </nav>
+      <div class="setcontent">
+        <h2>Hosting</h2>
+        <div class="desc">Share AI models from this machine with devices on your local network.</div>
+
+        <div class="card">
+          <div class="rowline" style="border:none;padding-top:0">
+            <div><b style="font-size:14px">Host models for my network</b>
+              <div class="sub">Turns this machine into a local AI server. Others on the same Wi‑Fi can chat with your models.</div></div>
+            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+          </div>
+          <div class="serverstat">
+            <div><b>Status</b><span><span class="pill">● Running</span></span></div>
+            <div><b>Engine</b><span>llama-server 1.9 (Metal)</span></div>
+            <div><b>Address</b><span>192.168.1.42:8080 ⧉</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>Shared models</h4>
+          <div class="cdesc">Choose which of your installed models other devices can use. Private models are only usable on this machine.</div>
+          <div class="rowline"><div>Qwen3 14B · Q4_K_M<div class="sub">8.2 GB — currently serving 2 clients</div></div>
+            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+          <div class="rowline"><div>Llama 3.1 8B · Q4_K_M<div class="sub">4.7 GB — private</div></div>
+            <label class="switch"><input type="checkbox"><span class="slider"></span></label></div>
+          <div class="rowline"><div style="color:var(--accent);cursor:pointer;font-weight:600">＋ Add model from Hugging Face…</div></div>
+        </div>
+
+        <div class="card">
+          <h4>Devices &amp; access</h4>
+          <div class="cdesc">New devices must be approved before they can use your models.</div>
+          <div class="devrow"><span class="avatar" style="background:#B0825B">M</span><div><div style="font-size:13.5px">Maria's MacBook</div><div class="sub" style="font-size:11.5px;color:var(--text-faint)">Approved 3 days ago</div></div>
+            <button class="btn danger-ghost" style="margin-left:auto">Revoke</button></div>
+          <div class="devrow"><span class="avatar" style="background:#8C8C97">?</span><div><div style="font-size:13.5px">Unknown device <span style="color:var(--accent);font-size:11px;font-weight:700">· WAITING</span></div><div class="sub" style="font-size:11.5px;color:var(--text-faint)">Requested access 2 min ago</div></div>
+            <button class="btn primary" style="margin-left:auto">Approve</button>&nbsp;<button class="btn">Deny</button></div>
+        </div>
+
+        <div class="card">
+          <h4>Serving options</h4>
+          <div class="rowline"><div>Parallel requests<div class="sub">How many chats your GPU can serve at once</div></div>
+            <select class="inp"><option>2 (recommended)</option><option>1</option><option>4</option></select></div>
+          <div class="rowline"><div>Max context length<div class="sub">Lower = faster, uses less memory</div></div>
+            <select class="inp"><option>8192 tokens</option><option>4096</option><option>16384</option></select></div>
+          <div class="rowline"><div>Keep hosting when my screen sleeps<div class="sub">Uses Wake-on-LAN to wake the host on demand</div></div>
+            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SCREEN 5: SETTINGS — GENERAL / APPEARANCE ============ -->
+<div class="stage screen" id="s-general">
+  <div class="window">
+    <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>Settings</span></div>
+    <div class="settingsbody">
+      <nav class="setnav">
+        <h3>Settings</h3>
+        <a class="active" onclick="go('s-artifact',null)">General</a>
+        <a onclick="go('s-hosting',null)">Hosting</a>
+        <a>Data &amp; Storage</a>
+        <a>About</a>
+      </nav>
+      <div class="setcontent">
+        <h2>General</h2>
+        <div class="desc">Appearance and app-wide preferences.</div>
+
+        <div class="card">
+          <h4>Appearance</h4>
+          <div class="cdesc">Matches the Claude Desktop look — warm light theme or dark.</div>
+          <div class="radio-group">
+            <div class="radio-card sel">☀ Light</div>
+            <div class="radio-card">● Dark</div>
+            <div class="radio-card">◐ System</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>Startup &amp; shortcuts</h4>
+          <div class="rowline"><div>Launch at login</div><label class="switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+          <div class="rowline"><div>Global shortcut to open LocalHostedAI<div class="sub">⌥⇧Space on macOS · Alt+Space on Windows</div></div>
+            <input class="inp" type="text" value="⌥⇧Space" style="width:120px;text-align:center"></div>
+          <div class="rowline"><div>Show in menu bar / system tray while hosting</div><label class="switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+        </div>
+
+        <div class="card">
+          <h4>Network</h4>
+          <div class="cdesc">LocalHostedAI never needs the internet after models are downloaded — discovery and chat run entirely on your LAN.</div>
+          <div class="rowline"><div>Discovery method<div class="sub">mDNS (Bonjour) with broadcast fallback</div></div><span style="font-size:12.5px;color:var(--green);font-weight:600">● Working — 2 hosts found</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function go(id, btn){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('show'));
+  document.getElementById(id).classList.add('show');
+  if(btn){
+    document.querySelectorAll('.mocknav button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+}
+</script>
+</body>
+</html>

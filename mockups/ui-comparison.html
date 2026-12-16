@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LocalHostedAI — Claude vs Codex UI Comparison</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif;background:#0A0A09;color:#D8D6CE}
+
+  .topnav{position:sticky;top:0;z-index:50;background:#111;border-bottom:1px solid #2A2A26;padding:10px 16px;
+    display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .topnav b{color:#D97757;font-size:12px;letter-spacing:.1em;text-transform:uppercase;margin-right:6px}
+  .topnav a{color:#B0ACA0;text-decoration:none;font-size:12.5px;border:1px solid #3A3A34;border-radius:6px;padding:5px 11px}
+  .topnav a:hover{border-color:#D97757;color:#fff}
+
+  .section{padding:30px 26px;display:flex;flex-direction:column;align-items:center;gap:14px}
+  .verdict{width:min(1080px,100%);display:flex;gap:14px;align-items:stretch;flex-wrap:wrap}
+  .vcard{flex:1;min-width:280px;border-radius:10px;padding:13px 16px;font-size:12.5px;line-height:1.55}
+  .vcard b{display:block;font-size:13px;margin-bottom:4px}
+  .v-good{background:#1B2419;border:1px solid #33472E;color:#A8C9A0}
+  .v-bad{background:#261D19;border:1px solid #4A352A;color:#D3AC97}
+
+  .windowlabel{width:min(1080px,100%);font-size:13px;color:#8A8880;display:flex;gap:10px;align-items:center}
+  .windowlabel .tag{background:#221F1C;border:1px solid #3A372F;border-radius:5px;padding:2px 9px;font-size:11px;color:#B0ACA0}
+
+  .frame{width:min(1080px,100%);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .titlebar{height:36px;display:flex;align-items:center;padding:0 13px;gap:7px}
+  .dot{width:11px;height:11px;border-radius:50%}
+  .dr{background:#FF5F57}.dy{background:#FEBC2E}.dg{background:#28C840}
+  .titlebar span.t{flex:1;text-align:center;font-size:11.5px}
+
+  /* ================= CLAUDE VARIANT (warm/light) ================= */
+  .cl .frame{background:#FAF9F5;display:flex;flex-direction:column;height:660px}
+  .cl .titlebar{background:#F0EEE6;border-bottom:1px solid #E8E6DC}
+  .cl .titlebar span.t{color:#9B968A}
+  .cl .appbody{display:flex;flex:1;min-height:0}
+  .cl .sidebar{width:235px;background:#F0EEE6;border-right:1px solid #E8E6DC;padding:13px 10px;display:flex;flex-direction:column;gap:9px}
+  .cl .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;color:#3D3929;padding:2px 6px}
+  .cl .logo{width:21px;height:21px;border-radius:6px;background:#D97757;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px}
+  .cl .newchat{border:1px solid #E8E6DC;border-radius:8px;padding:8px 12px;font-size:12.5px;color:#3D3929;background:transparent;text-align:left}
+  .cl .convlabel{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#9B968A;padding:7px 8px 3px}
+  .cl .conv{padding:7px 10px;border-radius:7px;font-size:12.5px;color:#6E6A5E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cl .conv.active{background:#fff;color:#3D3929;font-weight:600}
+  .cl .main{flex:1;display:flex;flex-direction:column;background:#FAF9F5;min-width:0}
+  .cl .chead{height:48px;border-bottom:1px solid #E8E6DC;display:flex;align-items:center;padding:0 18px;gap:9px;font-size:12.5px;color:#3D3929}
+  .cl .mpill{border:1px solid #E8E6DC;background:#fff;border-radius:8px;padding:6px 11px;display:flex;align-items:center;gap:7px}
+  .cl .sdot{width:7px;height:7px;border-radius:50%;background:#5E8C61}
+  .cl .hbadge{font-size:10.5px;color:#9B968A;border-left:1px solid #E8E6DC;padding-left:8px}
+  .cl .chat{flex:1;overflow:hidden;display:flex;justify-content:center;padding:26px 0}
+  .cl .thread{width:min(640px,92%);display:flex;flex-direction:column;gap:22px}
+  .cl .msg{display:flex;gap:13px}
+  .cl .av{width:27px;height:27px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11.5px;color:#fff;font-weight:600;background:#5B7FA6}
+  .cl .av.ai{border-radius:8px;background:#D97757}
+  .cl .mn{font-size:12px;font-weight:600;color:#3D3929;margin-bottom:4px}
+  .cl .mn small{font-weight:400;color:#9B968A;font-size:10.5px;margin-left:7px}
+  .cl .mb{font-family:Georgia,serif;font-size:14.5px;line-height:1.62;color:#3D3929}
+  .cl .msg.user .mb{font-family:inherit;font-size:13.5px}
+  .cl pre.cb{background:#F4F2EA;border:1px solid #E8E6DC;border-radius:8px;padding:12px 14px;margin-top:9px;
+    font-family:'SF Mono',Menlo,monospace;font-size:11.5px;line-height:1.55;color:#3D3929;overflow:hidden}
+  .cl .ch{display:flex;justify-content:space-between;background:#EDEAE0;border:1px solid #E8E6DC;border-bottom:none;
+    border-radius:8px 8px 0 0;padding:5px 11px;font-size:10.5px;color:#6E6A5E;margin-top:9px}
+  .cl pre.cb.tl{border-radius:0 0 8px 8px;margin-top:0}
+  .cl .cwrap{padding:12px 24px 18px;display:flex;flex-direction:column;align-items:center}
+  .cl .composer{width:min(640px,94%);background:#fff;border:1px solid #E8E6DC;border-radius:15px;padding:12px 13px;display:flex;gap:9px;align-items:center}
+  .cl .composer span.ph{flex:1;font-size:13.5px;color:#9B968A}
+  .cl .sendb{width:31px;height:31px;border-radius:8px;background:#D97757;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}
+  .cl .cnote{text-align:center;font-size:10.5px;color:#9B968A;margin-top:8px}
+
+  /* ================= CODEX VARIANT (dark/task-centric) ================= */
+  .cx{color-scheme:dark}
+  .cx .frame{background:#0D0D0C;display:flex;flex-direction:column;height:660px;border:1px solid #262624}
+  .cx .titlebar{background:#141413;border-bottom:1px solid #262624}
+  .cx .titlebar span.t{color:#5C5B56}
+  .cx .appbody{display:flex;flex:1;min-height:0}
+  .cx .sidebar{width:235px;background:#141413;border-right:1px solid #262624;padding:13px 9px;display:flex;flex-direction:column;gap:8px}
+  .cx .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;color:#EDECE8;padding:2px 6px}
+  .cx .logo{width:21px;height:21px;border-radius:5px;background:#EDECE8;color:#0D0D0C;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
+  .cx .newtask{border:1px solid #333330;border-radius:7px;padding:8px 11px;font-size:12.5px;color:#EDECE8;background:#1C1C1A;text-align:left}
+  .cx .grouplabel{font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:#5C5B56;padding:7px 8px 3px;display:flex;justify-content:space-between}
+  .cx .task{padding:7px 9px;border-radius:7px;font-size:12.5px;color:#A5A49D;display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
+  .cx .task.active{background:#1E1E1C;color:#EDECE8;border:1px solid #333330}
+  .cx .tstat{font-size:9.5px;flex-shrink:0}
+  .cx .ok{color:#6FBF73}.cx .run{color:#D9A441}.cx .arch{color:#5C5B56}
+  .cx .main{flex:1;display:flex;flex-direction:column;background:#0D0D0C;min-width:0}
+  .cx .chead{height:48px;border-bottom:1px solid #262624;display:flex;align-items:center;padding:0 18px;gap:11px}
+  .cx .tasktitle{font-size:13.5px;font-weight:600;color:#EDECE8}
+  .cx .pill{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:3px 11px;font-size:11px;font-weight:600}
+  .cx .pill.done{background:#16241A;color:#6FBF73;border:1px solid #24402C}
+  .cx .modelbadge{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:11.5px;color:#A5A49D;
+    border:1px solid #333330;border-radius:7px;padding:6px 11px;background:#161614}
+  .cx .chat{flex:1;overflow:hidden;padding:22px 26px;display:flex;justify-content:center}
+  .cx .thread{width:min(680px,96%);display:flex;flex-direction:column;gap:18px}
+  .cx .msguser{background:#1A1A18;border:1px solid #2E2E2B;border-radius:10px;padding:11px 14px;font-size:13.5px;color:#EDECE8}
+  .cx .msguser b{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:#6FBF73;margin-bottom:5px}
+  .cx .agenthdr{display:flex;align-items:center;gap:9px;font-size:11px;color:#8A8981;padding-top:4px}
+  .cx .spin{width:12px;height:12px;border-radius:50%;border:2px solid #333330;border-top-color:#6FBF73;display:inline-block}
+  .cx .stepcard{background:#141413;border:1px solid #262624;border-radius:10px;overflow:hidden}
+  .cx .stephead{display:flex;align-items:center;gap:9px;padding:9px 13px;font-size:12.5px;color:#C9C8C0;background:#181816;border-bottom:1px solid #262624}
+  .cx .stephead .mono{font-family:'SF Mono',Menlo,monospace;font-size:11px;color:#EDECE8}
+  .cx .filesbadge{margin-left:auto;font-size:10.5px;color:#8A8981}
+  .cx table.diff{width:100%;border-collapse:collapse;font-family:'SF Mono',Menlo,monospace;font-size:11px;line-height:1.6}
+  .cx table.diff td{padding:1px 10px;white-space:pre}
+  .cx td.add{background:#122115;color:#8FD99A}.cx td.del{background:#241512;color:#E09B8D}
+  .cx td.gut{color:#5C5B56;text-align:right;width:34px;user-select:none;background:#111110}
+  .cx .statsrow{display:flex;gap:20px;padding:9px 13px;font-size:10.5px;color:#8A8981;border-top:1px solid #262624;font-family:'SF Mono',Menlo,monospace}
+  .cx .statsrow b{color:#C9C8C0;font-weight:600}
+  .cx .cwrap{padding:12px 24px 18px;display:flex;flex-direction:column;align-items:center}
+  .cx .composer{width:min(680px,96%);background:#161614;border:1px solid #333330;border-radius:12px;padding:11px 13px;display:flex;gap:9px;align-items:center}
+  .cx .composer span.ph{flex:1;font-size:13px;color:#5C5B56;font-family:'SF Mono',Menlo,monospace}
+  .cx .sendb{width:30px;height:30px;border-radius:7px;background:#EDECE8;color:#0D0D0C;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+  .cx .cnote{text-align:center;font-size:10.5px;color:#5C5B56;margin-top:8px;font-family:'SF Mono',Menlo,monospace}
+
+  .backlink{padding:26px;text-align:center}
+  .backlink a{color:#D97757;font-size:13px;text-decoration:none;border:1px solid #4A3B33;border-radius:8px;padding:8px 16px}
+</style>
+</head>
+<body>
+
+<div class="topnav">
+  <b>UI Comparison — same conversation, two styles</b>
+  <a href="#claude">↓ Claude style</a>
+  <a href="#codex">↓ Codex style</a>
+  <a href="ui-mockup.html" style="border-color:#D97757;color:#D97757">← Back to main mockups</a>
+</div>
+
+<!-- ==================== CLAUDE STYLE ==================== -->
+<div class="section cl" id="claude">
+  <div class="windowlabel"><span class="tag">OPTION A</span> Claude style — warm, prose-first, friendly for everyone</div>
+  <div class="verdict">
+    <div class="vcard v-good"><b>Strengths here</b>Approachable for non-technical users (Maria); serif prose reads well; artifacts feel like documents you own.</div>
+    <div class="vcard v-bad"><b>Weaknesses here</b>Weaker for multi-file code changes — no diff view, file edits are implicit inside chat text.</div>
+  </div>
+  <div class="frame">
+    <div class="titlebar"><span class="dot dr"></span><span class="dot dy"></span><span class="dot dg"></span><span class="t">LocalHostedAI</span></div>
+    <div class="appbody">
+      <aside class="sidebar">
+        <div class="brand"><span class="logo">✳</span> LocalHostedAI</div>
+        <button class="newchat">＋ New chat</button>
+        <div class="convlabel">Today</div>
+        <div class="conv active">Python bug fix</div>
+        <div class="conv">Roadmap planning</div>
+        <div class="convlabel">Previous 7 days</div>
+        <div class="conv">Recipe ideas for dinner</div>
+      </aside>
+      <main class="main">
+        <div class="chead">
+          <span class="mpill"><span class="sdot"></span> Qwen3 14B <span class="hbadge">David's Mac · online</span></span>
+        </div>
+        <div class="chat">
+          <div class="thread">
+            <div class="msg user"><span class="av">D</span><div>
+              <div class="mn">David</div>
+              <div class="mb">Write a Python function that merges two sorted lists, and add tests.</div>
+            </div></div>
+            <div class="msg ai"><span class="av ai">✳</span><div>
+              <div class="mn">Qwen3 14B <small>via David's Mac · artifact ready →</small></div>
+              <div class="mb">
+                <p>Here's an O(n&nbsp;+&nbsp;m) two-pointer merge, with a test file covering the edge cases (empty lists, duplicates):</p>
+                <div class="ch"><span>merge.py — open in code pane ⧉</span><span>⧉ Copy</span></div>
+<pre class="cb tl">def merge_sorted(a, b):
+    out = []
+    i = j = 0
+    while i &lt; len(a) and j &lt; len(b):
+        if a[i] &lt;= b[j]:
+            out.append(a[i]); i += 1
+        else:
+            out.append(b[j]); j += 1
+    return out + a[i:] + b[j:]</pre>
+              </div>
+            </div></div>
+          </div>
+        </div>
+        <div class="cwrap">
+          <div class="composer"><span class="ph">Ask for changes to merge.py…</span><span class="sendb">↑</span></div>
+          <div class="cnote">Generated on your LAN · David's Mac · 24 tok/s</div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== CODEX STYLE ==================== -->
+<div class="section cx" id="codex">
+  <div class="windowlabel"><span class="tag">OPTION B</span> Codex style — dark, task-first, diff-centric, built for code work</div>
+  <div class="verdict">
+    <div class="vcard v-good"><b>Strengths here</b>Real diffs (+/− lines), task status pills, token/latency stats — excellent when the point is editing code on a machine.</div>
+    <div class="vcard v-bad"><b>Weaknesses here</b>Cold and dense; every message reads like a build log. Intimidating for casual "help me plan dinner" chats.</div>
+  </div>
+  <div class="frame">
+    <div class="titlebar"><span class="dot dr"></span><span class="dot dy"></span><span class="dot dg"></span><span class="t">LocalHostedAI</span></div>
+    <div class="appbody">
+      <aside class="sidebar">
+        <div class="brand"><span class="logo">◈</span> LocalHostedAI</div>
+        <button class="newtask">＋ New task</button>
+        <div class="grouplabel"><span>Tasks</span><span>⌕</span></div>
+        <div class="task active"><span class="tstat ok">✓</span> merge sorted lists + tests</div>
+        <div class="task"><span class="tstat run">●</span> refactor http client</div>
+        <div class="task"><span class="tstat arch">–</span> grocery list script</div>
+        <div class="grouplabel" style="margin-top:6px"><span>Sessions on hosts</span></div>
+        <div class="task" style="font-size:11.5px;color:#8A8981">David's Mac · 2 slots free</div>
+        <div class="task" style="font-size:11.5px;color:#8A8981">Office-PC · busy (2/2)</div>
+      </aside>
+      <main class="main">
+        <div class="chead">
+          <span class="tasktitle">merge sorted lists + tests</span>
+          <span class="pill done">✓ completed · 18s</span>
+          <span class="modelbadge"><span style="width:7px;height:7px;border-radius:50%;background:#6FBF73;display:inline-block"></span> qwen3-14b · David's Mac ▾</span>
+        </div>
+        <div class="chat">
+          <div class="thread">
+            <div class="msguser"><b>You — 20:41</b>Write a Python function that merges two sorted lists, and add tests.</div>
+            <div class="agenthdr"><span class="spin"></span> Agent session on David's Mac · KV cache slot #1 · context 1.9k/8k</div>
+            <div class="stepcard">
+              <div class="stephead">✎ wrote 2 files <span class="mono">merge.py, test_merge.py</span><span class="filesbadge">+34 −0 lines</span></div>
+              <table class="diff">
+                <tr><td class="gut">1</td><td class="add">+def merge_sorted(a, b):</td></tr>
+                <tr><td class="gut">2</td><td class="add">+    """Merge two sorted lists. O(n + m)."""</td></tr>
+                <tr><td class="gut">3</td><td class="add">+    out, i, j = [], 0, 0</td></tr>
+                <tr><td class="gut">4</td><td class="add">+    while i &lt; len(a) and j &lt; len(b):</td></tr>
+                <tr><td class="gut">5</td><td class="del">-    (replaced v1: naive sorted(a+b))</td></tr>
+                <tr><td class="gut">6</td><td class="add">+        out.append(min(a[i], b[j])); ...</td></tr>
+              </table>
+              <div class="statsrow"><span>in <b>1,204</b> tok</span><span>out <b>861</b> tok</span><span><b>24.1</b> tok/s</span><span>TTFT <b>310ms</b></span><span>cache <b>hit 92%</b></span></div>
+            </div>
+          </div>
+        </div>
+        <div class="cwrap">
+          <div class="composer"><span class="ph">$ ask for changes or run tests…</span><span class="sendb">↑</span></div>
+          <div class="cnote">session persists on host until reset · idle 30m → cache released</div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<div class="backlink"><a href="ui-mockup.html">← Back to the main mockups (7 screens)</a></div>
+
+</body>
+</html>
