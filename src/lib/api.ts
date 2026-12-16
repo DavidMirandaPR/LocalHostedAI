@@ -74,7 +74,10 @@ export function autoThinks(modelId: string): boolean {
   return REASONING_RE.test(modelId);
 }
 
-export const isTauri = typeof window !== "undefined" && "__TAURI__" in window;
+// Tauri v2 exposes its core IPC bridge as __TAURI_INTERNALS__; the friendly
+// __TAURI__ global only exists when withGlobalTauri is enabled in tauri.conf.json.
+export const isTauri =
+  typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
 
 function tauri() {
   return import("@tauri-apps/api/core");
