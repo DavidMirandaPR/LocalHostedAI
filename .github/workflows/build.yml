@@ -19,6 +19,10 @@ jobs:
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.platform }}
+    env:
+      # whisper.cpp (via whisper-rs-sys) uses std::filesystem APIs that need >= 10.15;
+      # Rust's default macOS target of 10.13 breaks the CI build otherwise.
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v4
 
