@@ -69,6 +69,10 @@ async function fetchRelease(
  * Proxy the latest-release manifest and rewrite each platform's `url` to this
  * Worker so asset downloads also pass through it. Signatures are copied
  * verbatim; Tauri signature verification is unaffected.
+ *
+ * Note: GitHub's /releases/latest returns release metadata (tag, assets[]);
+ * the actual updater manifest is the `latest.json` ASSET of that release,
+ * which we fetch and rewrite here.
  */
 async function handleLatestJson(request: Request, env: Env): Promise<Response> {
   const gh = await fetchRelease(env);
@@ -77,7 +81,23 @@ async function handleLatestJson(request: Request, env: Env): Promise<Response> {
   // Tauri updater treats as up-to-date).
   if (!gh.ok) return new Response(null, { status: gh.status });
 
-  const manifest = (await gh.json()) as {
+  const release = (await gh.json()) as {
+    assets?: Array<{ id: number; name: string }>;
+  };
+  const manifestAsset = (release.assets ?? []).find((a) => a.name === "latest.json");
+  if (!manifestAsset) {
+    return jsonResponse({ error: "latest release has no latest.json asset" }, 502);
+  }
+
+  const mfRes = await fetch(
+    `${GH_API}/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/assets/${manifestAsset.id}`,
+    { headers: githubHeaders(env, "application/octet-stream") },
+  );
+  if (!mfRes.ok) {
+    return jsonResponse({ error: `failed to read latest.json (${mfRes.status})` }, 502);
+  }
+
+  const manifest = (await mfRes.json()) as {
     version?: string;
     pub_date?: string;
     platforms?: Record<string, { url?: string; signature?: string }>;
@@ -94,6 +114,10 @@ async function handleLatestJson(request: Request, env: Env): Promise<Response> {
       url: `${origin}/download/${encodeURIComponent(assetName)}`,
       signature: entry.signature,
     };
+  }
+
+  if (Object.keys(platforms).length === 0) {
+    return jsonResponse({ error: "manifest has no platform entries" }, 502);
   }
 
   return jsonResponse(
