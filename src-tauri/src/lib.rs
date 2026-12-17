@@ -809,6 +809,10 @@ fn ping() -> &'static str {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Auto-updater (Phase 4): checks the GitHub release feed configured in
+        // tauri.conf.json, verifies minisign signatures, installs in place.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             discover_hosts,
             connect_host,

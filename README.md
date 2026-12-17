@@ -34,6 +34,34 @@ npm run tauri dev    # builds the Rust backend + opens the native window
 npm run tauri build  # produces .dmg / .app (macOS) or .msi / .exe (Windows)
 ```
 
+## Releases & auto-update (Phase 4)
+
+Installed apps update themselves: the Tauri updater checks
+`releases/latest/download/latest.json`, verifies the minisign signature against a
+public key baked into `src-tauri/tauri.conf.json`, and installs in place.
+The **Settings → About** tab has a "Check for updates" button with download progress.
+
+Cutting a release is just tagging:
+
+```bash
+git tag v0.4.0 && git push origin v0.4.0
+```
+
+The CI build then produces signed updater artifacts (`.app.tar.gz.sig`,
+`*-setup.nsis.zip.sig`) plus per-platform `latest.json` manifests, merges them into a
+single multi-platform manifest, and publishes everything as a GitHub Release for the tag.
+
+One-time setup — tell GitHub Actions which key signs updates (the keypair lives at
+`~/.tauri/localhostedai-updater.key`, generated with `npx tauri signer generate --ci`):
+
+```bash
+gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/localhostedai-updater.key
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD   # empty — key has no password
+```
+
+Without those secrets CI still builds installers, but updater artifacts ship unsigned and
+installed apps will reject them.
+
 ## Project layout
 
 ```

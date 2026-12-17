@@ -24,6 +24,12 @@ jobs:
       # the Tauri CLI exports minimumSystemVersion as MACOSX_DEPLOYMENT_TARGET,
       # so this is also pinned in src-tauri/tauri.conf.json (bundle.macOS).
       MACOSX_DEPLOYMENT_TARGET: "11.0"
+      # Updater signing (minisign). Without these the build still succeeds but
+      # updater artifacts ship unsigned and installed apps will reject them.
+      # Repo secrets hold the contents of ~/.tauri/localhostedai-updater.key(.pub);
+      # the password is empty because the key was generated with `signer generate --ci`.
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,12 +55,50 @@ jobs:
       - name: Build app + installers (Tauri)
         run: npx tauri build --target ${{ matrix.target }}
 
-      - name: Upload installers
+      - name: Upload installers + updater artifacts
         uses: actions/upload-artifact@v4
         with:
           name: LocalHostedAI-${{ matrix.target }}
           if-no-files-found: error
           path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
-            src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
+            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*
+            src-tauri/target/${{ matrix.target }}/release/bundle/macOS/*
+            src-tauri/target/${{ matrix.target }}/release/bundle/latest.json
+
+  # Tag pushes publish a real GitHub Release that doubles as the updater feed:
+  #   https://github.com/DavidMirandaPR/LocalHostedAI/releases/latest/download/latest.json
+  # Each platform's `tauri build` emits a partial latest.json; we merge them into
+  # one manifest so every OS discovers its own signed artifact.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Assemble release files + merge latest.json
+        run: |
+          mkdir -p release
+          find dist -type f ! -name 'latest.json' -exec cp {} release/ \;
+          mapfile -t manifests < <(find dist -name latest.json)
+          if [ "${#manifests[@]}" -eq 0 ]; then
+            echo "::error::no updater manifests (createUpdaterArtifacts) found"
+            exit 1
+          fi
+          jq -s '{version: .[0].version, notes: .[0].notes, pub_date: .[0].pub_date, platforms: (map(.platforms) | add)}' \
+            "${manifests[@]}" > release/latest.json
+          echo "--- merged latest.json ---"
+          jq '.platforms | keys' release/latest.json
+
+      - name: Publish GitHub Release (installers + signed updater feed)
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

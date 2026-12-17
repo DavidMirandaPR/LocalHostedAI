@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  approveDevice, denyDevice, getAppInfo, getHostConfig, getStorageInfo, isTauri, listDevices, loadState,
+  approveDevice, checkForUpdates, denyDevice, getAppInfo, getHostConfig, getStorageInfo, installUpdate, isTauri, listDevices, loadState,
   pullModel, saveHostConfig, startHosting, stopHosting,
-  type AppInfo, type DeviceRow, type HostConfig, type HostInfo,
+  type AppInfo, type DeviceRow, type HostConfig, type HostInfo, type UpdateCheck,
 } from "../lib/api";
 
 export type SettingsTab = "general" | "hosting" | "data" | "about";
@@ -33,6 +33,15 @@ export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetA
   const [storage, setStorage] = useState<{ path: string; sessionsBytes: number; configBytes: number } | null>(null);
   const [counts, setCounts] = useState({ chats: 0, tasks: 0 });
   const [info, setInfo] = useState<AppInfo | null>(null);
+
+  // ----- auto-update state (About tab) -----
+  type UpdateState =
+    | { kind: "idle" }
+    | { kind: "checking" }
+    | { kind: "result"; check: UpdateCheck }
+    | { kind: "installing"; pct: number | null }
+    | { kind: "error"; message: string };
+  const [upd, setUpd] = useState<UpdateState>({ kind: "idle" });
 
   // The local engine's real installed models are what we can share/pull.
   const localEngine = hosts.find((h) => h.online && h.apiBase?.includes("localhost"));
@@ -105,6 +114,23 @@ export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetA
     if (!pullName.trim()) return;
     try { setPullMsg(await pullModel(pullName.trim())); setPullName(""); }
     catch (e: any) { setPullMsg(String(e?.message ?? e)); }
+  };
+
+  const doCheckUpdates = async () => {
+    setUpd({ kind: "checking" });
+    try { setUpd({ kind: "result", check: await checkForUpdates() }); }
+    catch (e: any) { setUpd({ kind: "error", message: String(e?.message ?? e) }); }
+  };
+
+  const doInstallUpdate = async () => {
+    setUpd({ kind: "installing", pct: null });
+    try {
+      await installUpdate((p) =>
+        setUpd({ kind: "installing", pct: p.total ? Math.min(99, Math.round((p.received / p.total) * 100)) : null })
+      );
+      // relaunch() restarts the app — this line is only reached if that fails.
+      setUpd({ kind: "idle" });
+    } catch (e: any) { setUpd({ kind: "error", message: String(e?.message ?? e) }); }
   };
 
   const kb = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
@@ -294,6 +320,54 @@ export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetA
             <div className="cdesc" style={{ marginBottom: 0 }}>
               Version {info?.version ?? "0.1.0"} · one installable app where anyone on your LAN can host AI models and everyone else consumes them — no accounts, no API keys, nothing leaves home.
             </div>
+          </div>
+
+          <div className="card">
+            <h4>App updates</h4>
+            {!isTauri && <div className="cdesc">Updates are managed by the desktop installer.</div>}
+            {isTauri && (
+              <>
+                <div className="cdesc">
+                  LocalHostedAI checks GitHub for signed releases. Downloads verify against the bundled public key before installing.
+                </div>
+                <div className="rowline" style={{ borderTop: "none", paddingTop: 4 }}>
+                  <div>Update status
+                    <div className="sub">
+                      {upd.kind === "idle" && "Not checked yet this session"}
+                      {upd.kind === "checking" && "Contacting the release feed…"}
+                      {upd.kind === "result" && (upd.check.state === "up-to-date"
+                        ? `You're on the latest version (${info?.version ?? "?"})`
+                        : `Version ${upd.check.version} is available — you have ${upd.check.currentVersion}`)}
+                      {upd.kind === "installing" && (upd.pct != null ? `Downloading… ${upd.pct}%` : "Downloading update…")}
+                      {upd.kind === "error" && upd.message}
+                    </div>
+                  </div>
+                  <button
+                    className={"btn" + (upd.kind === "result" && upd.check.state === "available" ? " primary" : "")}
+                    disabled={upd.kind === "checking" || upd.kind === "installing"}
+                    onClick={() => { if (upd.kind === "result" && upd.check.state === "available") doInstallUpdate(); else doCheckUpdates(); }}
+                  >
+                    {upd.kind === "checking" && "Checking…"}
+                    {upd.kind === "idle" || upd.kind === "error" || (upd.kind === "result" && upd.check.state === "up-to-date") ? "Check for updates" : ""}
+                    {upd.kind === "result" && upd.check.state === "available" ? `Install ${upd.check.version}` : ""}
+                    {upd.kind === "installing" && (upd.pct != null ? `${upd.pct}%` : "…")}
+                  </button>
+                </div>
+                {upd.kind === "result" && upd.check.state === "available" && upd.check.notes && (
+                  <div className="cdesc" style={{ whiteSpace: "pre-wrap", maxHeight: 120, overflowY: "auto" }}>{upd.check.notes}</div>
+                )}
+                {upd.kind === "installing" && (
+                  <div style={{ height: 4, borderRadius: 2, background: "var(--border)", marginTop: 8, overflow: "hidden" }}>
+                    <div style={{
+                      height: "100%", width: upd.pct != null ? `${upd.pct}%` : "35%",
+                      background: "var(--accent)", borderRadius: 2,
+                      transition: "width .2s ease",
+                      ...(upd.pct == null ? { animation: "lhapulse 1.2s ease-in-out infinite" } : {}),
+                    }} />
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
           <div className="card">

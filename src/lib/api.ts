@@ -451,3 +451,46 @@ export async function pullModel(name: string): Promise<string> {
   const { invoke } = await tauri();
   return invoke<string>("pull_model", { name });
 }
+
+// ---------- auto-update (Phase 4, Tauri updater plugin) ----------
+
+export type UpdateCheck =
+  | { state: "up-to-date" }
+  | { state: "available"; currentVersion: string; version: string; notes?: string };
+
+/** Held between check and install so the Settings UI can unmount/remount. */
+let pendingUpdate: import("@tauri-apps/plugin-updater").Update | null = null;
+
+export interface DownloadProgress {
+  received: number;
+  total: number | null; // null until the server sends Content-Length
+}
+
+/** Ask GitHub's latest-release feed whether a newer signed build exists. */
+export async function checkForUpdates(): Promise<UpdateCheck> {
+  if (!isTauri) return { state: "up-to-date" };
+  const { check } = await import("@tauri-apps/plugin-updater");
+  const update = await check();
+  if (!update) return { state: "up-to-date" };
+  pendingUpdate = update;
+  return {
+    state: "available",
+    currentVersion: update.currentVersion,
+    version: update.version,
+    notes: update.body ?? undefined,
+  };
+}
+
+/** Download + verify the pending update, then restart into it. */
+export async function installUpdate(
+  onProgress?: (p: DownloadProgress) => void
+): Promise<void> {
+  if (!pendingUpdate) throw new Error("No update pending — check for updates first.");
+  await pendingUpdate.downloadAndInstall((event: any) => {
+    if (onProgress && event?.event === "progress") {
+      onProgress({ received: event.data.chunkLength, total: event.data.contentLength ?? null });
+    }
+  });
+  const { relaunch } = await import("@tauri-apps/plugin-process");
+  await relaunch();
+}
