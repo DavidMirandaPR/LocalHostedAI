@@ -64,13 +64,13 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
             src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*
-            src-tauri/target/${{ matrix.target }}/release/bundle/macOS/*
-            src-tauri/target/${{ matrix.target }}/release/bundle/latest.json
+            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz*
+            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*
 
   # Tag pushes publish a real GitHub Release that doubles as the updater feed:
   #   https://github.com/DavidMirandaPR/LocalHostedAI/releases/latest/download/latest.json
-  # Each platform's `tauri build` emits a partial latest.json; we merge them into
-  # one manifest so every OS discovers its own signed artifact.
+  # `tauri build` emits signed updater artifacts (.app.tar.gz.sig, setup.exe.sig)
+  # but NOT the manifest — we assemble latest.json here from each .sig's contents.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -82,18 +82,50 @@ jobs:
         with:
           path: dist
 
-      - name: Assemble release files + merge latest.json
+      - name: Assemble release assets + build updater manifest
         run: |
+          set -euo pipefail
           mkdir -p release
-          find dist -type f ! -name 'latest.json' -exec cp {} release/ \;
-          mapfile -t manifests < <(find dist -name latest.json)
-          if [ "${#manifests[@]}" -eq 0 ]; then
-            echo "::error::no updater manifests (createUpdaterArtifacts) found"
+          ver="${GITHUB_REF_NAME#v}"
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+
+          # Human installers (dmg / msi) for direct download.
+          find dist \( -name '*.dmg' -o -name '*.msi' \) -exec cp {} release/ \;
+
+          # macOS updater artifacts share one filename across arches — disambiguate
+          # using the artifact directory (LocalHostedAI-<triple>).
+          find dist -name '*.app.tar.gz' | while read -r f; do
+            case "$f" in *aarch64*) arch=aarch64 ;; *) arch=x86_64 ;; esac
+            cp "$f" "release/LocalHostedAI_${ver}_${arch}.app.tar.gz"
+            cp "${f}.sig" "release/LocalHostedAI_${ver}_${arch}.app.tar.gz.sig"
+          done
+
+          # Windows updater artifact is the NSIS installer itself (uniquely named).
+          find dist -name '*-setup.exe' | while read -r f; do
+            cp "$f" "${f}.sig" release/
+          done
+
+          # Build the static updater manifest: sig file contents inline, artifact URLs.
+          platforms='{}'
+          add_entry() {
+            platforms=$(jq --arg k "$1" --arg u "$2" --rawfile s "$3" \
+              '. + {($k): {url: $u, signature: ($s | gsub("\\s"; ""))}}' <<<"$platforms")
+          }
+          for f in release/*.app.tar.gz; do
+            case "$f" in *_aarch64.*) key=darwin-aarch64 ;; *) key=darwin-x86_64 ;; esac
+            add_entry "$key" "${base}/$(basename "$f")" "${f}.sig"
+          done
+          for f in release/*-setup.exe; do
+            add_entry windows-x86_64 "${base}/$(basename "$f")" "${f}.sig"
+          done
+          count=$(jq 'keys | length' <<<"$platforms")
+          if [ "$count" -lt 3 ]; then
+            echo "::error::expected at least 3 platform entries in latest.json, got $count"
             exit 1
           fi
-          jq -s '{version: .[0].version, notes: .[0].notes, pub_date: .[0].pub_date, platforms: (map(.platforms) | add)}' \
-            "${manifests[@]}" > release/latest.json
-          echo "--- merged latest.json ---"
+          jq -n --arg v "$ver" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson p "$platforms" \
+            '{version: $v, pub_date: $d, platforms: $p}' > release/latest.json
+          echo "--- latest.json platform keys ---"
           jq '.platforms | keys' release/latest.json
 
       - name: Publish GitHub Release (installers + signed updater feed)
