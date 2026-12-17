@@ -69,6 +69,24 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
   const patchLast = (patch: (m: ChatMessage) => ChatMessage) =>
     setMessages((prev) => { const c = [...prev]; c[c.length - 1] = patch(c[c.length - 1]); return c; });
 
+  // Streaming perf: batch tokens into ~80ms chunks instead of re-rendering per token.
+  const bufRef = useRef<{ text?: string; thinking?: string }>({});
+  const flushTimer = useRef<number | null>(null);
+  const flushBuf = () => {
+    if (flushTimer.current != null) { window.clearTimeout(flushTimer.current); flushTimer.current = null; }
+    const b = bufRef.current;
+    if (!b.text && !b.thinking) return;
+    bufRef.current = {};
+    patchLast((m) => ({
+      ...m,
+      text: b.text ? m.text + b.text : m.text,
+      thinking: b.thinking ? (m.thinking ?? "") + b.thinking : m.thinking,
+    }));
+  };
+  const scheduleFlush = () => {
+    if (flushTimer.current == null) flushTimer.current = window.setTimeout(flushBuf, 80);
+  };
+
   // First real-content token ends the reasoning phase — collapse the thinking block, record its duration.
   const markContent = () => {
     if (contentSeenRef.current) return;
@@ -79,8 +97,16 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
   const toggleThink = (i: number) =>
     setMessages((prev) => { const c = [...prev]; c[i] = { ...c[i], thinkOpen: !(c[i].thinkOpen ?? true) }; return c; });
 
+  // Auto-scroll only when the thread grew or the user is already near the bottom,
+  // so scrolling back through history during a long response isn't yanked down.
+  const prevCountRef = useRef(0);
   useEffect(() => {
-    areaRef.current?.scrollTo({ top: areaRef.current.scrollHeight });
+    const el = areaRef.current;
+    if (!el) return;
+    const grew = messages.length > prevCountRef.current;
+    prevCountRef.current = messages.length;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    if (grew || nearBottom) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
   /** Runs one turn against the engine given a full history. Shared by send() and regenerate(). */
@@ -90,8 +116,8 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
     contentSeenRef.current = false;
 
     const think = thinkMode === "on" || (thinkMode === "auto" && autoThinks(selected.model.id));
-    const onToken = (tok: string) => { markContent(); patchLast((m) => ({ ...m, text: m.text + tok })); };
-    const onThinking = (t: string) => patchLast((m) => ({ ...m, thinking: (m.thinking ?? "") + t }));
+    const onToken = (tok: string) => { markContent(); bufRef.current.text = (bufRef.current.text ?? "") + tok; scheduleFlush(); };
+    const onThinking = (t: string) => { bufRef.current.thinking = (bufRef.current.thinking ?? "") + t; scheduleFlush(); };
 
     if (!selected.host.apiBase) {
       patchLast((m) => ({ ...m, streaming: false, text: m.text || "⚠️ This host doesn't expose an API endpoint." }));
@@ -104,8 +130,8 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
       think,
       onToken,
       onThinking,
-      onError: (msg) => patchLast((m) => ({ ...m, text: m.text || msg })),
-      onDone: (stats) => { patchLast((m) => ({ ...m, streaming: false, stats })); setStreaming(false); },
+      onError: (msg) => { flushBuf(); patchLast((m) => ({ ...m, text: m.text || msg })); },
+      onDone: (stats) => { flushBuf(); patchLast((m) => ({ ...m, streaming: false, stats })); setStreaming(false); },
     }).then((stopFn) => { stopRef.current = stopFn; });
   };
 
@@ -163,6 +189,7 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
 
   const stop = () => {
     stopRef.current?.();
+    flushBuf();
     setMessages((prev) => {
       const copy = [...prev];
       copy[copy.length - 1] = { ...copy[copy.length - 1], streaming: false };

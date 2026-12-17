@@ -336,44 +336,59 @@ async fn discover_hosts() -> Vec<HostInfo> {
 }
 
 fn discover_hosts_inner() -> Vec<HostInfo> {
-    let mut hosts: Vec<HostInfo> = vec![];
+    // 1) Local engines on this machine (always fully accessible). Probed in
+    // parallel: each one can burn its full timeout when nothing is listening.
+    let me = hostname();
+    let locals: Vec<Option<HostInfo>> = std::thread::scope(|s| {
+        let handles: Vec<_> = [
+            ("local-ollama", format!("{me} (Ollama)"), 11434u16),
+            ("local-lmstudio", format!("{me} (LM Studio)"), 1234u16),
+            ("local-llamacpp", format!("{me} (llama.cpp)"), 8080u16),
+        ]
+        .into_iter()
+        .map(|(id, label, port)| {
+            let id = id.to_string();
+            s.spawn(move || {
+                let api = format!("http://localhost:{}/v1", port);
+                host_from_api(&id, &label, &api)
+            })
+        })
+        .collect();
+        handles.into_iter().map(|h| h.join().unwrap_or(None)).collect()
+    });
 
-    // 1) Local engines on this machine (always fully accessible).
-    for (id, label, port) in [
-        ("local-ollama", "This Mac (Ollama)", 11434u16),
-        ("local-lmstudio", "This Mac (LM Studio)", 1234),
-        ("local-llamacpp", "This Mac (llama.cpp)", 8080),
-    ] {
-        let api = format!("http://localhost:{}/v1", port);
-        if let Some(h) = host_from_api(id, label, &api) {
-            hosts.push(h);
-        }
-    }
+    let mut hosts: Vec<HostInfo> = locals.into_iter().flatten().collect();
 
-    // 2) Other machines on the LAN answering our beacon probe.
-    for (ip, payload) in lan_scan(1800) {
-        let api = format!("http://{}:{}/v1", ip, payload.port);
-        if hosts.iter().any(|h| h.api_base.as_deref() == Some(api.as_str())) {
+    // 2) Other machines on the LAN answering our beacon probe (parallel probes).
+    let lan_hits: Vec<Option<HostInfo>> = std::thread::scope(|s| {
+        let handles: Vec<_> = lan_scan(1800)
+            .into_iter()
+            .map(|(ip, payload)| s.spawn(move || -> Option<HostInfo> {
+                let api = format!("http://{}:{}/v1", ip, payload.port);
+                let name = if payload.name.is_empty() {
+                    format!("AI host @ {}:{}", ip, payload.port)
+                } else {
+                    payload.name.clone()
+                };
+                let mut info = host_from_api(&format!("lan-{}-{}", ip, payload.port), &name, &api)?;
+                // Honor the host's sharing policy: empty list = everything shared.
+                if !payload.shared.is_empty() {
+                    info.models.retain(|m| payload.shared.contains(&m.id));
+                    if info.models.is_empty() {
+                        return None;
+                    }
+                }
+                info.access = Some(if payload.access.is_empty() { "open".into() } else { payload.access });
+                Some(info)
+            }))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap_or(None)).collect()
+    });
+
+    for info in lan_hits.into_iter().flatten() {
+        if hosts.iter().any(|h| h.api_base.as_deref() == Some(info.api_base.as_deref().unwrap_or(""))) {
             continue; // already covered by the local-engine probes
         }
-        let name = if payload.name.is_empty() {
-            format!("AI host @ {}:{}", ip, payload.port)
-        } else {
-            payload.name.clone()
-        };
-        let mut info = match host_from_api(&format!("lan-{}-{}", ip, payload.port), &name, &api) {
-            Some(h) => h,
-            None => continue, // engine not answering yet — skip until it is
-        };
-
-        // Honor the host's sharing policy: empty list = everything shared.
-        if !payload.shared.is_empty() {
-            info.models.retain(|m| payload.shared.contains(&m.id));
-            if info.models.is_empty() {
-                continue;
-            }
-        }
-        info.access = Some(if payload.access.is_empty() { "open".into() } else { payload.access });
         hosts.push(info);
     }
 
