@@ -4,7 +4,21 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Docs/mockup-only commits don't need the full (expensive, macOS-heavy)
+    # build matrix. Tag pushes always run regardless of paths.
+    paths-ignore:
+      - "docs/**"
+      - "mockups/**"
+      - "**/*.md"
     tags: ["v*"]
+
+# Private-repo billing multipliers make macOS jobs ~10x and Windows ~2x, so
+# cancel in-progress runs when the same ref is pushed again instead of paying
+# for stale builds. Keyed per-ref so tag/release runs aren't cancelled by
+# main pushes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -134,3 +148,23 @@ jobs:
           files: release/*
           generate_release_notes: true
           fail_on_unmatched_files: true
+
+  # Manual deploys of the Cloudflare updater Worker (cloudflare/worker).
+  # Converts / keeps the "localhostedai-updater" worker code-based. Requires
+  # repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+  deploy-worker:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy Worker with Wrangler
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloudflare/worker
+          command: deploy

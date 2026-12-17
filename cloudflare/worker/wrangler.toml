@@ -1,0 +1,14 @@
+# LocalHostedAI updater Worker.
+#
+# The existing Cloudflare Worker "localhostedai-updater" was deployed as a
+# static-assets-only deployment (the Git-connected build found no script to
+# run). Deploying this config with `wrangler deploy` converts the SAME worker
+# (same name, same *.workers.dev URL) into an executable code Worker, after
+# which secrets/variables can be set:
+#
+#   npx wrangler secret put GITHUB_TOKEN
+#   npx wrangler secret put APP_AUTH_SECRET
+
+name = "localhostedai-updater"
+main = "src/index.ts"
+compatibility_date = "2026-12-17"

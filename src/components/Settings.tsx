@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   approveDevice, checkForUpdates, denyDevice, getAppInfo, getHostConfig, getStorageInfo, installUpdate, isTauri, listDevices, loadState,
-  pullModel, saveHostConfig, startHosting, stopHosting,
+  pullModel, saveHostConfig, setUpdaterAuthToken, startHosting, stopHosting, updaterAuthConfigured,
   type AppInfo, type DeviceRow, type HostConfig, type HostInfo, type UpdateCheck,
 } from "../lib/api";
 
@@ -42,6 +42,25 @@ export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetA
     | { kind: "installing"; pct: number | null }
     | { kind: "error"; message: string };
   const [upd, setUpd] = useState<UpdateState>({ kind: "idle" });
+
+  // ----- updater token (one-time setup, stored in the OS credential manager) -----
+  const [tokenConfigured, setTokenConfigured] = useState<boolean | null>(null);
+  const [tokenInput, setTokenInput] = useState("");
+  const [tokenMsg, setTokenMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isTauri || tab !== "about") return;
+    updaterAuthConfigured().then(setTokenConfigured).catch(() => setTokenConfigured(null));
+  }, [tab]);
+
+  const doSaveToken = async () => {
+    try {
+      await setUpdaterAuthToken(tokenInput);
+      setTokenInput("");
+      setTokenMsg("Saved. Restart the app so update requests pick it up.");
+      setTokenConfigured(await updaterAuthConfigured());
+    } catch (e: any) { setTokenMsg(String(e?.message ?? e)); }
+  };
 
   // The local engine's real installed models are what we can share/pull.
   const localEngine = hosts.find((h) => h.online && h.apiBase?.includes("localhost"));
@@ -328,8 +347,25 @@ export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetA
             {isTauri && (
               <>
                 <div className="cdesc">
-                  LocalHostedAI checks GitHub for signed releases. Downloads verify against the bundled public key before installing.
+                  LocalHostedAI checks the update proxy for signed releases from private GitHub Releases. Downloads verify against the bundled public key before installing.
                 </div>
+                {tokenConfigured === false && (
+                  <div style={{ marginTop: 8 }}>
+                    <div className="cdesc" style={{ marginBottom: 4 }}>First-time setup: paste this machine&rsquo;s updater access token (stored in the OS credential manager).</div>
+                    <div className="rowline" style={{ borderTop: "none", paddingTop: 0 }}>
+                      <input
+                        className="inp"
+                        type="password"
+                        value={tokenInput}
+                        placeholder="Updater access token"
+                        onChange={(e) => setTokenInput(e.target.value)}
+                        style={{ flex: 1, minWidth: 0 }}
+                      />
+                      <button className="btn" disabled={!tokenInput.trim()} onClick={doSaveToken}>Save</button>
+                    </div>
+                    {tokenMsg && <div className="sub" style={{ marginTop: 4 }}>{tokenMsg}</div>}
+                  </div>
+                )}
                 <div className="rowline" style={{ borderTop: "none", paddingTop: 4 }}>
                   <div>Update status
                     <div className="sub">

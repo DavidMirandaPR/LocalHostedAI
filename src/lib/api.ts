@@ -481,6 +481,21 @@ export async function checkForUpdates(): Promise<UpdateCheck> {
   };
 }
 
+// ---------- updater auth (Cloudflare Worker proxy) ----------
+
+/** Store this machine's APP_AUTH_SECRET in the OS credential manager (one-time). */
+export async function setUpdaterAuthToken(token: string): Promise<void> {
+  const { invoke } = await tauri();
+  await invoke("set_updater_auth_token", { token });
+}
+
+/** Whether an updater token is already stored on this machine. */
+export async function updaterAuthConfigured(): Promise<boolean> {
+  if (!isTauri) return false;
+  const { invoke } = await tauri();
+  return invoke<boolean>("updater_auth_configured");
+}
+
 /** Download + verify the pending update, then restart into it. */
 export async function installUpdate(
   onProgress?: (p: DownloadProgress) => void

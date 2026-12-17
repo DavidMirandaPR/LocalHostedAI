@@ -806,12 +806,65 @@ fn ping() -> &'static str {
     "pong"
 }
 
+// ---------- updater auth (Cloudflare Worker proxy for private releases) ----------
+//
+// Each computer stores the shared APP_AUTH_SECRET once in the OS credential
+// manager (macOS Keychain / Windows Credential Manager). The secret is read at
+// startup and attached to every updater request, so the GitHub token never
+// ships inside the app.
+
+const KEYRING_SERVICE: &str = "LocalHostedAI";
+const KEYRING_UPDATER_TOKEN_USER: &str = "updater-auth-token";
+
+fn updater_keyring_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYRING_SERVICE, KEYRING_UPDATER_TOKEN_USER).map_err(|e| e.to_string())
+}
+
+/// Read the stored updater token; None when this machine hasn't been set up yet.
+fn read_updater_token() -> Option<String> {
+    updater_keyring_entry().ok()?.get_password().ok()
+}
+
+#[tauri::command]
+fn set_updater_auth_token(token: String) -> Result<(), String> {
+    let token = token.trim();
+    if token.is_empty() {
+        return Err("Token is empty.".into());
+    }
+    updater_keyring_entry()?
+        .set_password(token)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn updater_auth_configured() -> bool {
+    read_updater_token().is_some()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        // Auto-updater (Phase 4): checks the GitHub release feed configured in
-        // tauri.conf.json, verifies minisign signatures, installs in place.
-        .plugin(tauri_plugin_updater::Builder::new().build())
+    let mut builder = tauri::Builder::default();
+
+    // Auto-updater: checks the Cloudflare Worker endpoint configured in
+    // tauri.conf.json (which proxies private GitHub Releases), verifies
+    // minisign signatures, installs in place. When this machine has a stored
+    // APP_AUTH_SECRET it is attached to every updater request — manifest check
+    // and asset download alike — via the plugin's global headers.
+    if let Some(token) = read_updater_token() {
+        builder = builder.plugin(
+            tauri_plugin_updater::Builder::new()
+                .header("authorization", format!("Bearer {token}"))
+                .expect("valid authorization header")
+                .build(),
+        );
+    } else {
+        // Still register the plugin so update checks fail with a clear 401
+        // from the Worker instead of "updater not configured".
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+
+    builder
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             discover_hosts,
@@ -831,7 +884,9 @@ pub fn run() {
             load_sessions,
             save_sessions,
             storage_info,
-            ping
+            ping,
+            set_updater_auth_token,
+            updater_auth_configured
         ])
         .run(tauri::generate_context!())
         .expect("error while running LocalHostedAI");
