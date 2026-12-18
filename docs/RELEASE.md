@@ -53,6 +53,10 @@ curl -s https://localhostedai-updater.david-mirandapr.workers.dev/latest.json \
    (or right-click → Open as a one-off).
 2. Give that machine its `APP_AUTH_SECRET` — either paste it into
    **Settings → About** in the app, or via CLI:
+   ⚠️ Builds before **v0.5.2** had a keyring bug (no platform store compiled
+   in): the Settings field silently wrote to an in-memory mock and every
+   startup read nothing, so authenticated update checks 401'd. On v0.5.0 use
+   the CLI route below + reinstall; on v0.5.2+ either route works.
    ```bash
    security add-generic-password -s LocalHostedAI -a updater-auth-token -w "<secret>" -U
    ```

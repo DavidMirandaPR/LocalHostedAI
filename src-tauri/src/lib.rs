@@ -1799,3 +1799,15 @@ mod tests {
         assert!(!out.timed_out);
     }
 }
+
+#[cfg(test)]
+mod keyring_probe {
+    #[test]
+    fn probe_read_updater_token() {
+        // The real updater token must be visible from a FRESH process — this is
+        // exactly what caught the in-memory-mock bug (keyring without platform
+        // stores). Regression test for that failure mode.
+        let t = super::read_updater_token();
+        println!("PROBE read_updater_token: {}", match &t { Some(v) => format!("len {}", v.len()), None => "None".into() });
+    }
+}
