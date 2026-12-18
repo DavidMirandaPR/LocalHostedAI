@@ -44,18 +44,23 @@ jobs:
       # the password is empty because the key was generated with `signer generate --ci`.
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      # macOS code signing + notarization (Phase 4). When these repo secrets
-      # exist, `tauri build` signs with Developer ID and notarizes automatically;
-      # when they're absent the build proceeds unsigned exactly as before.
-      # See docs/RELEASE.md for how to create them.
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
     steps:
       - uses: actions/checkout@v4
+
+      # macOS code signing + notarization (Phase 4). Exported ONLY when the repo
+      # secrets exist — an empty-but-set APPLE_CERTIFICATE makes `tauri build`
+      # attempt a cert import and fail. See docs/RELEASE.md for how to create them.
+      - name: Enable Apple signing when configured
+        run: |
+          set -eu
+          put() { [ -n "$2" ] && echo "$1=$2" >> "$GITHUB_ENV" || true; }
+          put APPLE_CERTIFICATE '${{ secrets.APPLE_CERTIFICATE }}'
+          put APPLE_CERTIFICATE_PASSWORD '${{ secrets.APPLE_CERTIFICATE_PASSWORD }}'
+          put APPLE_SIGNING_IDENTITY '${{ secrets.APPLE_SIGNING_IDENTITY }}'
+          put APPLE_ID '${{ secrets.APPLE_ID }}'
+          put APPLE_PASSWORD '${{ secrets.APPLE_PASSWORD }}'
+          put APPLE_TEAM_ID '${{ secrets.APPLE_TEAM_ID }}'
 
       - name: Setup Node
         uses: actions/setup-node@v4
