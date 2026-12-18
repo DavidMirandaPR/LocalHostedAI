@@ -6,9 +6,12 @@ import Settings, { type SettingsTab } from "./components/Settings";
 import {
   connectByAddress, discoverHosts, fetchSharedChat, getAppInfo, getHostConfig, isTauri,
   loadMemory, loadMemoryEnabledFallback, loadState, publishShare, saveHostConfig, saveMemory,
-  saveMemoryEnabled, saveState,
+  saveMemoryEnabled, saveState, startHosting,
   type ChatMessage, type HostInfo, type ModelInfo, type Project,
 } from "./lib/api";
+
+/** Normalize an endpoint address for dedupe/comparison (scheme- and /v1-insensitive). */
+const normAddr = (s: string) => s.trim().replace(/\/+$/, "").replace(/\/v1$/i, "");
 
 interface Chat {
   id: string;
@@ -33,7 +36,10 @@ const withVids = (c: Chat): Chat => ({
 export default function App() {
   const [userName, setUserName] = useState("");
   const persistReadyRef = useRef(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  // Theme persists across restarts (localStorage survives Tauri webview reloads).
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    try { return localStorage.getItem("lhai-theme") === "dark" ? "dark" : "light"; } catch { return "light"; }
+  });
   const [mode, setMode] = useState<Mode>("chat");
   const [screen, setScreen] = useState<"app" | "settings">("app");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
@@ -78,7 +84,11 @@ export default function App() {
 
   useEffect(() => {
     document.body.classList.toggle("dark", theme === "dark");
+    try { localStorage.setItem("lhai-theme", theme); } catch { /* storage unavailable */ }
   }, [theme]);
+
+  // Manual "search again" hook exposed to Settings via scanRef.
+  const scanRef = useRef<() => void>(() => {});
 
   // Discovery: initial scan + live refresh so hosts appear/disappear as they come and go.
   useEffect(() => {
@@ -101,6 +111,7 @@ export default function App() {
         .catch(() => {})
         .finally(() => { inFlight = false; });
     };
+    scanRef.current = scan;
     scan();
     const t = window.setInterval(scan, isTauri ? 8000 : 15000);
     return () => { alive = false; window.clearInterval(t); };
@@ -112,7 +123,17 @@ export default function App() {
     loadMemory().then((text) => setMemory((m) => ({ ...m, text }))).catch(() => {});
     if (isTauri) {
       getHostConfig()
-        .then((c) => setMemory((m) => ({ ...m, enabled: c.memoryEnabled ?? true })))
+        .then(async (c) => {
+          setMemory((m) => ({ ...m, enabled: c.memoryEnabled ?? true }));
+          // Reconnect saved custom endpoints; offline ones fail quietly and retry next start.
+          for (const addr of c.customEndpoints ?? []) {
+            connectByAddress(addr)
+              .then((h) => setExtraHosts((prev) => [...prev.filter((x) => x.id !== h.id), h]))
+              .catch(() => {});
+          }
+          // Resume hosting if it was on when the app last closed.
+          if (c.hostingEnabled) startHosting(11434).catch(() => {});
+        })
         .catch(() => {});
     } else {
       loadMemoryEnabledFallback()
@@ -149,6 +170,28 @@ export default function App() {
   const handleConnect = async (address: string) => {
     const h = await connectByAddress(address);
     setExtraHosts((prev) => [...prev.filter((x) => x.id !== h.id), h]);
+    // Persist so the endpoint survives restarts (Settings → General shows/removes it).
+    if (isTauri) {
+      try {
+        const c = await getHostConfig();
+        const list = c.customEndpoints ?? [];
+        if (!list.some((a) => normAddr(a) === normAddr(address))) {
+          c.customEndpoints = [...list, address];
+          await saveHostConfig(c);
+        }
+      } catch { /* persistence is best-effort; the session stays connected */ }
+    }
+  };
+
+  /** Drop a custom endpoint from both the live host list and persisted config. */
+  const removeCustomEndpoint = async (address: string) => {
+    setExtraHosts((prev) => prev.filter((x) => !(x.apiBase && normAddr(x.apiBase) === normAddr(address))));
+    if (!isTauri) return;
+    try {
+      const c = await getHostConfig();
+      c.customEndpoints = (c.customEndpoints ?? []).filter((a) => normAddr(a) !== normAddr(address));
+      await saveHostConfig(c);
+    } catch { /* best-effort */ }
   };
 
   const setMessages = (updater: (prev: ChatMessage[]) => ChatMessage[]) => {
@@ -483,6 +526,8 @@ export default function App() {
 
       {screen === "settings" ? (
         <Settings tab={settingsTab} setTab={setSettingsTab} theme={theme} setTheme={setTheme} hosts={allHosts}
+          onRefreshHosts={() => scanRef.current()}
+          onRemoveCustomEndpoint={removeCustomEndpoint}
           memoryEnabled={memory.enabled}
           onToggleMemory={toggleMemory}
           memoryText={memory.text}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  approveDevice, checkForUpdates, denyDevice, getAppInfo, getHostConfig, getStorageInfo, installUpdate, isTauri, listDevices, loadState,
+  approveDevice, checkForUpdates, connectByAddress, denyDevice, getAppInfo, getHostConfig, getStorageInfo, installUpdate, isTauri, listDevices, loadState,
   pullModel, saveHostConfig, setUpdaterAuthToken, startHosting, stopHosting, updaterAuthConfigured,
   type AppInfo, type DeviceRow, type HostConfig, type HostInfo, type UpdateCheck,
 } from "../lib/api";
@@ -18,10 +18,16 @@ interface Props {
   theme: "light" | "dark";
   setTheme: (t: "light" | "dark") => void;
   hosts: HostInfo[];
+  onRefreshHosts?: () => void;
+  /** Remove a custom endpoint from the live host list too (App-side state). */
+  onRemoveCustomEndpoint?: (address: string) => void;
   onResetAll?: () => void;
 }
 
-const DEFAULT_CONFIG: HostConfig = { sharedModels: [], allowlist: [], denyList: [], restricted: false, keepAwake: true };
+const DEFAULT_CONFIG: HostConfig = { sharedModels: [], allowlist: [], denyList: [], restricted: false, keepAwake: true, customEndpoints: [], hostingEnabled: false };
+
+/** Normalize an endpoint address for dedupe/comparison. */
+const normAddr = (s: string) => s.trim().replace(/\/+$/, "").replace(/\/v1$/i, "");
 
 /** Memory card: view/edit/forget saved memory + on/off toggle (General tab). */
 function MemoryCard({ enabled, text, onToggle, onSave }:{
@@ -68,7 +74,12 @@ function MemoryCard({ enabled, text, onToggle, onSave }:{
   );
 }
 
-export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetAll, memoryEnabled, onToggleMemory, memoryText, onSaveMemory }: Props) {
+export default function Settings({ tab, setTab, theme, setTheme, hosts, onRefreshHosts, onRemoveCustomEndpoint, onResetAll, memoryEnabled, onToggleMemory, memoryText, onSaveMemory }: Props) {
+  const [refreshing, setRefreshing] = useState(false);
+  // ----- custom endpoints card (General tab) -----
+  const [epInput, setEpInput] = useState("");
+  const [epErr, setEpErr] = useState<string | null>(null);
+  const [epBusy, setEpBusy] = useState(false);
   // ----- hosting runtime state -----
   const [hostingOn, setHostingOn] = useState(false);
   const [hostErr, setHostErr] = useState<string | null>(null);
@@ -148,6 +159,31 @@ export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetA
     try { await saveHostConfig(next); } catch (e) { setHostErr(String(e)); }
   };
 
+  /** Verify an endpoint answers, then persist it for startup auto-reconnect. */
+  const addEndpoint = async () => {
+    const addr = epInput.trim();
+    if (!addr || epBusy) return;
+    setEpBusy(true);
+    setEpErr(null);
+    try {
+      await connectByAddress(addr); // fails fast with a clear error when unreachable
+      const list = cfg.customEndpoints ?? [];
+      if (!list.some((a) => normAddr(a) === normAddr(addr))) {
+        await persist({ ...cfg, customEndpoints: [...list, addr] });
+      }
+      setEpInput("");
+    } catch (e: any) {
+      setEpErr(String(e?.message ?? e));
+    } finally {
+      setEpBusy(false);
+    }
+  };
+
+  const removeEndpoint = async (addr: string) => {
+    await persist({ ...cfg, customEndpoints: (cfg.customEndpoints ?? []).filter((a) => normAddr(a) !== normAddr(addr)) });
+    onRemoveCustomEndpoint?.(addr);
+  };
+
   const toggleShared = async (modelId: string, on: boolean) => {
     // Empty list means "share everything". Toggling builds an explicit list.
     let next: string[];
@@ -167,9 +203,12 @@ export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetA
       if (on) {
         const res = await startHosting(11434);
         setRealAddress(res.address ?? null);
+        // Remember the choice so hosting resumes on app start.
+        void persist({ ...cfg, hostingEnabled: true });
       } else {
         await stopHosting();
         setRealAddress(null);
+        void persist({ ...cfg, hostingEnabled: false });
       }
       setHostingOn(on);
     } catch (e: any) {
@@ -240,8 +279,49 @@ export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetA
             <div className="cdesc">LocalHostedAI never needs the internet after models are downloaded — discovery and chat run entirely on your LAN.</div>
             <div className="rowline">
               <div>Discovery method<div className="sub">mDNS + LAN beacons with manual IP fallback</div></div>
-              <span style={{ fontSize: 12.5, color: "var(--green)", fontWeight: 600 }}>● {hosts.filter((h) => h.online).length} host{hosts.length === 1 ? "" : "s"} found</span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 12.5, color: "var(--green)", fontWeight: 600 }}>● {hosts.filter((h) => h.online).length} host{hosts.length === 1 ? "" : "s"} found</span>
+                <button
+                  title="Search for hosts again now"
+                  disabled={refreshing}
+                  onClick={() => {
+                    setRefreshing(true);
+                    onRefreshHosts?.();
+                    window.setTimeout(() => setRefreshing(false), 2500); // scans take ~2-3s; brief cooldown
+                  }}
+                  style={{ background: "none", border: "1px solid var(--border)", borderRadius: 6, cursor: refreshing ? "default" : "pointer", color: "var(--text-faint)", fontSize: 12, lineHeight: 1, padding: "4px 8px" }}
+                >{refreshing ? "…" : "↻ Refresh"}</button>
+              </span>
             </div>
+          </div>
+
+          <div className="card">
+            <h4>Custom endpoints</h4>
+            <div className="cdesc">Add any OpenAI-compatible server (LM Studio, Bionic, vLLM, a friend's PC…). Endpoints are saved and reconnected automatically on startup — then pick their models in the chat model menu.</div>
+            {(cfg.customEndpoints ?? []).length > 0 && (
+              <div style={{ marginTop: 8 }}>
+                {(cfg.customEndpoints ?? []).map((a) => (
+                  <div className="rowline" key={a} style={{ borderTop: "none", padding: "4px 0" }}>
+                    <span style={{ fontFamily: "var(--mono)", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis" }}>{a}</span>
+                    <button
+                      title="Remove this endpoint"
+                      onClick={() => removeEndpoint(a)}
+                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-faint)", fontSize: 13 }}
+                    >✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+              <input
+                className="inp" style={{ flex: 1, fontSize: 12.5 }}
+                placeholder="http://192.168.1.42:1234/v1"
+                value={epInput} onChange={(e) => { setEpInput(e.target.value); setEpErr(null); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addEndpoint(); } }}
+              />
+              <button className="btn" disabled={epBusy || !epInput.trim()} onClick={addEndpoint}>{epBusy ? "Checking…" : "+ Add"}</button>
+            </div>
+            {epErr && <div style={{ fontSize: 12, color: "#C0392B", marginTop: 6 }}>{epErr}</div>}
           </div>
         </div>
       )}

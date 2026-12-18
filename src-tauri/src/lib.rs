@@ -76,6 +76,10 @@ pub struct HostConfig {
     pub keep_awake: bool, // run caffeinate while hosting so the machine doesn't sleep
     #[serde(default = "default_true")]
     pub memory_enabled: bool, // inject saved memory (memory.md) into chats as context
+    #[serde(default)]
+    pub custom_endpoints: Vec<String>, // manual OpenAI-compatible endpoints; reconnected at startup
+    #[serde(default)]
+    pub hosting_enabled: bool, // resume hosting automatically on app start
 }
 
 #[derive(Serialize, Clone)]

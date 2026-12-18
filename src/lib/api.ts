@@ -32,6 +32,10 @@ export interface HostConfig {
   maxContext?: number;
   keepAwake?: boolean;
   memoryEnabled?: boolean;
+  /** Manually added OpenAI-compatible endpoints (persisted, reconnected at startup). */
+  customEndpoints?: string[];
+  /** Resume hosting automatically when the app starts. */
+  hostingEnabled?: boolean;
 }
 
 // ---------- memory (memory.md injected as chat context) ----------
