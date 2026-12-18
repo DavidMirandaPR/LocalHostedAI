@@ -89,7 +89,22 @@ then builds stay unsigned/ad-hoc (Gatekeeper right-click→Open works).
 Windows Authenticode is deliberately not wired yet (needs a paid cert or Azure
 trusted signing); SmartScreen "More info → Run anyway" is documented instead.
 
-## 5. Cost notes (Actions quota)
+## 5. Cloudflare Worker + GitHub integration (important)
+
+- The repo is **public**; pushes to `main` trigger Cloudflare's Git integration.
+  The root `wrangler.toml` makes that auto-deploy the *combined* Worker
+  (updater script + built SPA). Before it existed, every push redeployed
+  static-assets-only and **wiped all secrets** — if `/latest.json` ever returns
+  HTML or 401s with a correct token, run `npx wrangler secret list` from
+  `cloudflare/worker` and re-put any missing secrets.
+- `GITHUB_TOKEN` is now **optional**: the public repo's releases are readable
+  anonymously (60 req/h per IP). Set it only if you ever hit rate limits:
+  fine-grained PAT, this repo, Contents read-only →
+  `npx wrangler secret put GITHUB_TOKEN`.
+- Re-deploy after Worker changes: `cd cloudflare/worker && npx wrangler deploy`
+  (or just push to main and let the integration do it).
+
+## 6. Cost notes (Actions quota)
 
 - Tag pushes run the full matrix once; `main` pushes are cancelled per-ref when
   superseded and skip docs-only changes (`paths-ignore`).
