@@ -27,8 +27,8 @@ export interface Env {
 }
 
 /** Length-exposed but character-constant-time token comparison. */
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
+function timingSafeEqual(a: string, b: string | undefined): boolean {
+  if (!b || a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
@@ -45,11 +45,15 @@ const unauthorized = () =>
   jsonResponse({ error: "missing or invalid bearer token" }, 401);
 
 function githubHeaders(env: Env, accept: string): HeadersInit {
-  return {
-    authorization: `Bearer ${env.GITHUB_TOKEN}`,
+  // GITHUB_TOKEN is optional now that the repo is public — GitHub serves
+  // anonymous reads of public releases (lower rate limit). When the secret is
+  // set it lifts us to the authenticated quota.
+  const headers: Record<string, string> = {
     accept,
     "user-agent": "localhostedai-updater-worker",
   };
+  if (env.GITHUB_TOKEN) headers.authorization = `Bearer ${env.GITHUB_TOKEN}`;
+  return headers;
 }
 
 /** Fetch the manifest for a release ("latest" or an explicit tag like v1.2.3). */

@@ -1,0 +1,12 @@
+# Repo-root Worker config so Cloudflare's GitHub integration deploys the SAME
+# executable Worker on every push (instead of falling back to static-assets-only,
+# which also wipes secrets). Combines:
+#   - the updater API script (cloudflare/worker/src/index.ts) — /latest.json, /download/*, /health
+#   - the built SPA (dist/) as static assets for anything that isn't an API route
+name = "localhostedai-updater"
+main = "cloudflare/worker/src/index.ts"
+compatibility_date = "2026-12-17"
+
+[assets]
+directory = "./dist"
+not_found_handling = "none"
