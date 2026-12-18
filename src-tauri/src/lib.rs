@@ -902,14 +902,34 @@ async fn connect_host(address: String) -> Result<HostInfo, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Parse a user-supplied endpoint into (host, port). Accepts full URLs
+/// (http://host:port/v1, any path), bare host:port, or a lone IP (→ 11434).
+fn parse_endpoint(address: &str) -> Result<(String, u16), String> {
+    let mut addr = address.trim();
+    for prefix in ["https://", "http://"] {
+        if let Some(rest) = addr.strip_prefix(prefix) {
+            addr = rest;
+            break;
+        }
+    }
+    // Drop any path suffix (/v1, /openai/…, trailing slashes).
+    if let Some(slash) = addr.find('/') {
+        addr = &addr[..slash];
+    }
+    match addr.split_once(':') {
+        Some((h, p)) => {
+            let port = p.parse::<u16>().map_err(|_| format!("bad port: '{p}' — use a number like 1234"))?;
+            Ok((h.to_string(), port))
+        }
+        None if addr.is_empty() => Err("empty address".into()),
+        None => Ok((addr.to_string(), 11434)), // default: Ollama
+    }
+}
+
 fn connect_host_inner(address: &str) -> Result<HostInfo, String> {
-    let addr = address.trim().trim_start_matches("http://").trim_end_matches('/');
-    let (ip, port) = match addr.split_once(':') {
-        Some((h, p)) => (h.to_string(), p.parse::<u16>().map_err(|_| "bad port".to_string())?),
-        None => (addr.to_string(), 11434), // default: Ollama
-    };
+    let (ip, port) = parse_endpoint(address)?;
     let api = format!("http://{}:{}/v1", ip, port);
-    host_from_api(&format!("manual-{}", addr), &format!("Host @ {}", ip), &api)
+    host_from_api(&format!("manual-{}:{}", ip, port), &format!("Host @ {}", ip), &api)
         .ok_or_else(|| format!("No OpenAI-compatible engine answered at {}", api))
 }
 
@@ -1764,6 +1784,17 @@ mod tests {
             }
         }
         panic!("did not discover our own mDNS service within 6s");
+    }
+
+    /// Endpoint parsing accepts full URLs, bare host:port, and lone IPs.
+    #[test]
+    fn endpoint_parsing_accepts_common_forms() {
+        assert_eq!(parse_endpoint("http://192.168.86.69:1234/v1").unwrap(), ("192.168.86.69".into(), 1234));
+        assert_eq!(parse_endpoint("https://host.example:8080/openai/v1/").unwrap(), ("host.example".into(), 8080));
+        assert_eq!(parse_endpoint("10.0.0.5:11434").unwrap(), ("10.0.0.5".into(), 11434));
+        assert_eq!(parse_endpoint("192.168.1.7").unwrap(), ("192.168.1.7".into(), 11434)); // Ollama default
+        assert!(parse_endpoint("").is_err());
+        assert!(parse_endpoint("http://x:notaport/v1").is_err());
     }
 
     /// Shared chats store and retrieve by id; unknown ids miss.
