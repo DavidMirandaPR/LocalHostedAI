@@ -4,8 +4,10 @@ import ChatView from "./components/ChatView";
 import CodeMode from "./components/CodeMode";
 import Settings, { type SettingsTab } from "./components/Settings";
 import {
-  connectByAddress, discoverHosts, getAppInfo, isTauri, loadState, saveState,
-  type ChatMessage, type HostInfo, type ModelInfo,
+  connectByAddress, discoverHosts, fetchSharedChat, getAppInfo, getHostConfig, isTauri,
+  loadMemory, loadMemoryEnabledFallback, loadState, publishShare, saveHostConfig, saveMemory,
+  saveMemoryEnabled, saveState,
+  type ChatMessage, type HostInfo, type ModelInfo, type Project,
 } from "./lib/api";
 
 interface Chat {
@@ -13,7 +15,20 @@ interface Chat {
   title: string;
   messages: ChatMessage[];
   starred?: boolean;
+  projectId?: string;
+  /** Incognito chats live in memory only — never written to session history. */
+  incognito?: boolean;
+  /** Edit branches keyed by user-message vid ("fork from here" + version arrows). */
+  variants?: Record<string, import("./lib/api").VariantSet>;
 }
+
+/** Give legacy messages stable ids so edit-branching can key variants. */
+const withVids = (c: Chat): Chat => ({
+  ...c,
+  messages: c.messages.map((m) =>
+    m.role === "user" && !m.vid ? { ...m, vid: `v${Math.random().toString(36).slice(2, 10)}` } : m,
+  ),
+});
 
 export default function App() {
   const [userName, setUserName] = useState("");
@@ -37,13 +52,24 @@ export default function App() {
   const [activeChatId, setActiveChatId] = useState("c1");
   const activeChat = chats.find((c) => c.id === activeChatId) ?? chats[0];
   const [searchText, setSearchText] = useState("");
+
+  // ----- projects (group chats + shared instructions/knowledge) -----
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+
+  // ----- memory (memory.md injected into every chat as context) -----
+  const [memory, setMemory] = useState({ enabled: true, text: "" });
+
   const visibleChats = useMemo(() => {
-    const filtered = searchText.trim()
-      ? chats.filter((c) => c.title.toLowerCase().includes(searchText.trim().toLowerCase()))
-      : chats;
+    let filtered = chats;
+    if (searchText.trim()) {
+      filtered = chats.filter((c) => c.title.toLowerCase().includes(searchText.trim().toLowerCase()));
+    } else if (activeProjectId) {
+      filtered = chats.filter((c) => c.projectId === activeProjectId);
+    }
     // Starred chats pin to the top, like Claude.
     return [...filtered].sort((a, b) => Number(!!b.starred) - Number(!!a.starred));
-  }, [chats, searchText]);
+  }, [chats, searchText, activeProjectId]);
 
   // ----- code mode state (real tasks, real sessions) -----
   const [codeTasksRaw, setCodeTasks] = useState<CodeTask[]>([]);
@@ -82,18 +108,31 @@ export default function App() {
 
   // Identity (real OS username) + persisted sessions.
   useEffect(() => {
+    // Memory rides into chats as context; the on/off toggle lives in host config.
+    loadMemory().then((text) => setMemory((m) => ({ ...m, text }))).catch(() => {});
+    if (isTauri) {
+      getHostConfig()
+        .then((c) => setMemory((m) => ({ ...m, enabled: c.memoryEnabled ?? true })))
+        .catch(() => {});
+    } else {
+      loadMemoryEnabledFallback()
+        .then((on) => setMemory((m) => ({ ...m, enabled: on })))
+        .catch(() => {});
+    }
+
     getAppInfo().then((info) => setUserName(info.username)).catch(() => {});
     loadState().then((s) => {
       persistReadyRef.current = true;
       if (!s) return;
       if (Array.isArray(s.chats) && s.chats.length > 0) {
-        setChats(s.chats);
+        setChats((s.chats as Chat[]).map(withVids));
         if (typeof s.activeChatId === "string" && s.chats.some((c: Chat) => c.id === s.activeChatId)) setActiveChatId(s.activeChatId);
       }
       if (Array.isArray(s.codeTasks)) {
         setCodeTasks(s.codeTasks);
         if (typeof s.activeCodeId === "string") setActiveCodeId(s.activeCodeId);
       }
+      if (Array.isArray(s.projects)) setProjects(s.projects as Project[]);
     });
   }, []);
 
@@ -101,10 +140,11 @@ export default function App() {
   useEffect(() => {
     if (!persistReadyRef.current) return; // don't clobber saved state before the first load settles
     const t = window.setTimeout(() => {
-      saveState({ chats, codeTasks: codeTasksRaw, activeChatId, activeCodeId });
+      // Incognito chats stay in memory only.
+      saveState({ chats: chats.filter((c) => !c.incognito), codeTasks: codeTasksRaw, activeChatId, activeCodeId, projects });
     }, 600);
     return () => window.clearTimeout(t);
-  }, [chats, codeTasksRaw, activeChatId, activeCodeId]);
+  }, [chats, codeTasksRaw, activeChatId, activeCodeId, projects]);
 
   const handleConnect = async (address: string) => {
     const h = await connectByAddress(address);
@@ -149,6 +189,151 @@ export default function App() {
     });
   };
 
+  // ----- in-app prompt dialog (native window.prompt is unreliable in Tauri's webview) -----
+  const [promptDialog, setPromptDialog] = useState<null | {
+    title: string;
+    placeholder?: string;
+    multiline?: boolean;
+    value?: string;
+    confirmLabel?: string;
+    onSubmit: (v: string) => void;
+  }>(null);
+
+  // ----- project actions -----
+  const newProject = () => {
+    setPromptDialog({
+      title: "New project",
+      placeholder: "Project name — e.g. “Home lab”",
+      onSubmit: (name) => {
+        const t = name.trim();
+        if (!t) return;
+        const id = `p${Date.now()}`;
+        setProjects((prev) => [...prev, { id, name: t }]);
+        setActiveProjectId(id);
+        setSearchText("");
+        setScreen("app");
+        setMode("chat");
+      },
+    });
+  };
+
+  const renameProject = (id: string, title: string) => {
+    const t = title.trim();
+    if (!t) return;
+    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, name: t } : p)));
+  };
+
+  /** Project instructions ride to any host as the system prompt for its chats. */
+  const editProjectInstructions = (id: string) => {
+    const proj = projects.find((p) => p.id === id);
+    setPromptDialog({
+      title: "Project instructions",
+      multiline: true,
+      value: proj?.instructions ?? "",
+      onSubmit: (text) => {
+        setProjects((prev) =>
+          prev.map((p) => (p.id === id ? { ...p, instructions: text.trim() || undefined } : p)),
+        );
+      },
+    });
+  };
+
+  const deleteProject = (id: string) => {
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    // Chats survive; they just move back to “All chats”.
+    setChats((prev) => prev.map((c) => (c.projectId === id ? { ...c, projectId: undefined } : c)));
+    setActiveProjectId((cur) => (cur === id ? null : cur));
+  };
+
+  const moveChatToProject = (chatId: string, projectId: string | null) => {
+    setChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, projectId: projectId ?? undefined } : c)));
+  };
+
+  /** Attach text files as project knowledge; they ride along as system context. */
+  const addProjectFiles = async (id: string, files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const read = (f: File) =>
+      new Promise<{ name: string; size: number; text: string }>((resolve) => {
+        const r = new FileReader();
+        // Knowledge snippets only — keep prompts small.
+        r.onload = () => resolve({ name: f.name, size: f.size, text: String(r.result ?? "").slice(0, 8192) });
+        r.onerror = () => resolve({ name: f.name, size: f.size, text: "" });
+        r.readAsText(f.slice(0, 16384));
+      });
+    const next = await Promise.all(Array.from(files).slice(0, 5).map(read));
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const byName = new Map((p.files ?? []).map((f) => [f.name, f]));
+        for (const f of next) byName.set(f.name, f);
+        return { ...p, files: Array.from(byName.values()).slice(-10) };
+      }),
+    );
+  };
+
+  // ----- edit branching ("fork from here") -----
+  /** Activate an edited line, snapshotting the pre-edit line as an alternative. */
+  const applyEditVariant = (vid: string, line: ChatMessage[]) => {
+    setChats((prev) =>
+      prev.map((c) => {
+        if (c.id !== activeChatId) return c;
+        const vs = c.variants?.[vid] ?? { sel: -1, alts: [] as ChatMessage[][] };
+        // First edit of this message: keep the pre-edit line as alternative 0.
+        const base = vs.alts.length > 0 ? vs.alts : [c.messages];
+        const alts = [...base, line];
+        return {
+          ...c,
+          messages: line,
+          variants: { ...(c.variants ?? {}), [vid]: { sel: alts.length - 1, alts } },
+        };
+      }),
+    );
+  };
+
+  /** Cycle ‹ › between the stored versions of one edited message. */
+  const switchVariant = (vid: string, delta: number) => {
+    setChats((prev) =>
+      prev.map((c) => {
+        const vs = c.variants?.[vid];
+        if (!vs || vs.alts.length < 2) return c;
+        const n = vs.alts.length;
+        const sel = (vs.sel + delta + n) % n;
+        return { ...c, messages: vs.alts[sel], variants: { ...(c.variants ?? {}), [vid]: { ...vs, sel } } };
+      }),
+    );
+  };
+
+  const toggleMemory = async (enabled: boolean) => {
+    setMemory((m) => ({ ...m, enabled }));
+    try {
+      if (isTauri) {
+        const c = await getHostConfig();
+        await saveHostConfig({ ...c, memoryEnabled: enabled });
+      } else {
+        await saveMemoryEnabled(enabled);
+      }
+    } catch { /* non-fatal */ }
+  };
+
+  const saveMemoryText = async (text: string) => {
+    setMemory((m) => ({ ...m, text }));
+    try { await saveMemory(text); } catch { /* non-fatal */ }
+  };
+
+  /** System prompt for the active chat: memory first, then project context. */
+  const systemPrompt = useMemo(() => {
+    const parts: string[] = [];
+    if (memory.enabled && memory.text.trim()) parts.push(memory.text.trim());
+    const proj = activeChat?.projectId ? projects.find((p) => p.id === activeChat.projectId) : undefined;
+    if (proj) {
+      if (proj.instructions?.trim()) parts.push(proj.instructions.trim());
+      for (const f of proj.files ?? []) {
+        if (f.text?.trim()) parts.push(`--- File: ${f.name} ---\n${f.text.trim()}`);
+      }
+    }
+    return parts.length ? parts.join("\n\n") : undefined;
+  }, [memory, projects, activeChat]);
+
   // ----- task actions (star / rename / delete), same menu as chats -----
   const toggleTaskStar = (id: string) =>
     setCodeTasks((prev) => prev.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
@@ -170,11 +355,78 @@ export default function App() {
 
   const newChat = () => {
     const id = `c${Date.now()}`;
-    setChats((prev) => [{ id, title: "New chat", messages: [] }, ...prev]);
+    // Chats created while a project is selected belong to it.
+    setChats((prev) => [{ id, title: "New chat", messages: [], projectId: activeProjectId ?? undefined }, ...prev]);
     setActiveChatId(id);
     setSearchText("");
     setScreen("app");
     setMode("chat");
+  };
+
+  const newIncognitoChat = () => {
+    const id = `c${Date.now()}`;
+    setChats((prev) => [{ id, title: "New chat", messages: [], incognito: true, projectId: activeProjectId ?? undefined }, ...prev]);
+    setActiveChatId(id);
+    setSearchText("");
+    setScreen("app");
+    setMode("chat");
+  };
+
+  /** In-window /clear: wipe the conversation (and its branches) but keep the chat. */
+  const clearChatContext = (id: string) => {
+    setChats((prev) => prev.map((c) => (c.id === id ? { ...c, messages: [], variants: {} } : c)));
+  };
+
+  // ----- share-by-link over the LAN (served by this machine's host gate) -----
+  const [shareModal, setShareModal] = useState<null | { url: string; qr?: string }>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 4500);
+  };
+
+  const shareChat = async (id: string) => {
+    const c = chats.find((x) => x.id === id);
+    if (!c) return;
+    try {
+      const res = await publishShare(
+        c.title,
+        { title: c.title, messages: c.messages.filter((m) => m.text.trim()).map((m) => ({ role: m.role, text: m.text })) },
+      );
+      let qr: string | undefined;
+      try {
+        const QR = await import("qrcode");
+        qr = await QR.toDataURL(res.url, { margin: 1, width: 240 });
+      } catch { /* QR is a nicety; the link alone still works */ }
+      setShareModal({ url: res.url, qr });
+    } catch (e: any) {
+      showToast(String(e?.message ?? e));
+    }
+  };
+
+  const importFromLink = () => {
+    setPromptDialog({
+      title: "Import a shared chat",
+      placeholder: "Paste the share link — http://…/share/…",
+      confirmLabel: "Import",
+      onSubmit: async (v) => {
+        try {
+          const data = await fetchSharedChat(v.trim());
+          const incoming = (data.chat?.messages ?? []).filter(
+            (m): m is { role: "user" | "assistant"; text: string } =>
+              !!m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string",
+          );
+          const id = `c${Date.now()}`;
+          setChats((prev) => [{ id, title: `${data.title || "Shared chat"} · imported`, messages: incoming }, ...prev]);
+          setActiveChatId(id);
+          setSearchText("");
+          setScreen("app");
+          setMode("chat");
+        } catch (e: any) {
+          showToast(String(e?.message ?? e));
+        }
+      },
+    });
   };
 
   const newCodeTask = () => {
@@ -196,6 +448,10 @@ export default function App() {
         activeChatId={activeChatId}
         selectChat={(id) => { setActiveChatId(id); setScreen("app"); }}
         newChat={newChat}
+        newIncognitoChat={newIncognitoChat}
+        clearChatContext={clearChatContext}
+        shareChat={shareChat}
+        importFromLink={importFromLink}
         toggleStar={toggleStar}
         renameChat={renameChat}
         deleteChat={deleteChat}
@@ -210,10 +466,27 @@ export default function App() {
         activeCodeTaskId={activeCodeId}
         selectCodeTask={(id) => { setActiveCodeId(id); setScreen("app"); }}
         newCodeTask={newCodeTask}
+        projects={projects}
+        activeProjectId={activeProjectId}
+        selectProject={(id) => {
+          setActiveProjectId((cur) => (cur === id ? null : id));
+          setSearchText("");
+          setScreen("app");
+        }}
+        newProject={newProject}
+        renameProject={renameProject}
+        editProjectInstructions={editProjectInstructions}
+        deleteProject={deleteProject}
+        addProjectFiles={addProjectFiles}
+        moveChatToProject={moveChatToProject}
       />
 
       {screen === "settings" ? (
         <Settings tab={settingsTab} setTab={setSettingsTab} theme={theme} setTheme={setTheme} hosts={allHosts}
+          memoryEnabled={memory.enabled}
+          onToggleMemory={toggleMemory}
+          memoryText={memory.text}
+          onSaveMemory={saveMemoryText}
           onResetAll={async () => {
             await saveState({ chats: [], codeTasks: [], activeChatId: null, activeCodeId: null });
             setChats([{ id: `c${Date.now()}`, title: "New chat", messages: [] }]);
@@ -240,6 +513,10 @@ export default function App() {
           onSelect={(host, model) => setSelected({ host, model })}
           onConnect={handleConnect}
           userName={userName}
+          systemPrompt={systemPrompt}
+          variants={activeChat.variants}
+          onApplyVariant={applyEditVariant}
+          onSwitchVariant={switchVariant}
         />
       ) : (
         <div className="main" style={{ alignItems: "center", justifyContent: "center", color: "var(--text-soft)", gap: 14 }}>
@@ -254,6 +531,80 @@ export default function App() {
               Open Hosting settings
             </button>
           </div>
+        </div>
+      )}
+
+      {/* In-app prompt dialog (replaces window.prompt, which Tauri's webview may swallow). */}
+      {promptDialog && (
+        <div
+          onClick={() => setPromptDialog(null)}
+          style={{ position: "fixed", inset: 0, background: "rgba(20,18,15,.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}
+        >
+          <div className="card" onClick={(e) => e.stopPropagation()} style={{ width: 440, maxWidth: "92%", margin: 0 }}>
+            <h4>{promptDialog.title}</h4>
+            {promptDialog.multiline ? (
+              <textarea
+                id="lhai-prompt-input" className="inp" autoFocus rows={6} defaultValue={promptDialog.value ?? ""}
+                style={{ width: "100%", resize: "vertical", marginTop: 8 }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { const v = (e.target as HTMLTextAreaElement).value; setPromptDialog(null); promptDialog.onSubmit(v); }
+                  if (e.key === "Escape") setPromptDialog(null);
+                }}
+              />
+            ) : (
+              <input
+                id="lhai-prompt-input" className="inp" autoFocus defaultValue="" placeholder={promptDialog.placeholder}
+                style={{ width: "100%", marginTop: 8 }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { const v = (e.target as HTMLInputElement).value; setPromptDialog(null); promptDialog.onSubmit(v); }
+                  if (e.key === "Escape") setPromptDialog(null);
+                }}
+              />
+            )}
+            <div style={{ display: "flex", gap: 6, marginTop: 10, justifyContent: "flex-end" }}>
+              <button className="btn" onClick={() => setPromptDialog(null)}>Cancel</button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  const el = document.getElementById("lhai-prompt-input") as HTMLInputElement | HTMLTextAreaElement | null;
+                  const v = el?.value ?? "";
+                  setPromptDialog(null);
+                  promptDialog.onSubmit(v);
+                }}
+              >{promptDialog.confirmLabel ?? (promptDialog.multiline ? "Save" : "Create project")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Share-by-link modal: QR + copyable LAN link served by this machine's host. */}
+      {shareModal && (
+        <div
+          onClick={() => setShareModal(null)}
+          style={{ position: "fixed", inset: 0, background: "rgba(20,18,15,.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}
+        >
+          <div className="card" onClick={(e) => e.stopPropagation()} style={{ width: 380, maxWidth: "92%", margin: 0, textAlign: "center" }}>
+            <h4>🔗 Share this chat</h4>
+            <p style={{ fontSize: 12.5, color: "var(--text-faint)", marginTop: 6, lineHeight: 1.5 }}>
+              Live on your LAN while you host. Scan or send the link — on the other computer open LocalHostedAI and use
+              “🔗 Import from link” in the chat sidebar.
+            </p>
+            {shareModal.qr && (
+              <img src={shareModal.qr} alt="Share QR code" style={{ width: 200, height: 200, margin: "10px auto", display: "block", background: "#fff", borderRadius: 8, padding: 6 }} />
+            )}
+            <input className="inp" readOnly value={shareModal.url} onFocus={(e) => e.target.select()} style={{ width: "100%", fontSize: 12 }} />
+            <div style={{ display: "flex", gap: 6, marginTop: 10, justifyContent: "center" }}>
+              <button className="btn primary" onClick={() => navigator.clipboard.writeText(shareModal.url).then(() => showToast("Link copied"))}>⧉ Copy link</button>
+              <button className="btn" onClick={() => setShareModal(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightweight status toast for share/import feedback. */}
+      {toast && (
+        <div style={{ position: "fixed", bottom: 18, left: "50%", transform: "translateX(-50%)", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 10, padding: "9px 16px", fontSize: 12.5, zIndex: 1100, maxWidth: "80vw", boxShadow: "0 4px 18px rgba(0,0,0,.18)" }}>
+          {toast}
         </div>
       )}
     </div>

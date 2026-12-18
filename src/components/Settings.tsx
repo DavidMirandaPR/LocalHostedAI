@@ -8,6 +8,11 @@ import {
 export type SettingsTab = "general" | "hosting" | "data" | "about";
 
 interface Props {
+  // ----- memory (General tab) -----
+  memoryEnabled?: boolean;
+  onToggleMemory?: (enabled: boolean) => void;
+  memoryText?: string;
+  onSaveMemory?: (text: string) => void;
   tab: SettingsTab;
   setTab: (t: SettingsTab) => void;
   theme: "light" | "dark";
@@ -18,7 +23,52 @@ interface Props {
 
 const DEFAULT_CONFIG: HostConfig = { sharedModels: [], allowlist: [], denyList: [], restricted: false, keepAwake: true };
 
-export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetAll }: Props) {
+/** Memory card: view/edit/forget saved memory + on/off toggle (General tab). */
+function MemoryCard({ enabled, text, onToggle, onSave }:{
+  enabled: boolean;
+  text: string;
+  onToggle: (b: boolean) => void;
+  onSave: (t: string) => void;
+}) {
+  const [draft, setDraft] = useState(text);
+  const [savedFlash, setSavedFlash] = useState(false);
+  // Follow the stored memory when it changes elsewhere (or loads late).
+  useEffect(() => { setDraft(text); }, [text]);
+
+  return (
+    <div className="card">
+      <div className="rowline" style={{ borderTop: "none", paddingTop: 0 }}>
+        <div>
+          Memory
+          <div className="sub">Facts every chat should remember — injected as context for whichever host serves you. Stored locally in memory.md; never leaves your machine.</div>
+        </div>
+        <label className="switch"><input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} /><span className="slider" /></label>
+      </div>
+      {enabled && (
+        <>
+          <textarea
+            className="inp" rows={5}
+            style={{ width: "100%", marginTop: 8, resize: "vertical", fontFamily: "var(--mono)", fontSize: 12 }}
+            placeholder={"e.g. I prefer concise answers.\nI'm working on the LocalHostedAI roadmap."}
+            value={draft} onChange={(e) => setDraft(e.target.value)}
+          />
+          <div className="rowline" style={{ borderTop: "none", padding: "6px 0 0" }}>
+            <div>{savedFlash && <span style={{ color: "var(--green)", fontSize: 12.5 }}>Saved ✓</span>}</div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button className="btn danger-ghost" onClick={() => { setDraft(""); onSave(""); }}>Forget everything</button>
+              <button
+                className="btn primary"
+                onClick={() => { onSave(draft); setSavedFlash(true); window.setTimeout(() => setSavedFlash(false), 1500); }}
+              >Save memory</button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetAll, memoryEnabled, onToggleMemory, memoryText, onSaveMemory }: Props) {
   // ----- hosting runtime state -----
   const [hostingOn, setHostingOn] = useState(false);
   const [hostErr, setHostErr] = useState<string | null>(null);
@@ -178,11 +228,18 @@ export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetA
             </div>
           </div>
 
+          <MemoryCard
+            enabled={memoryEnabled ?? true}
+            text={memoryText ?? ""}
+            onToggle={(b) => onToggleMemory?.(b)}
+            onSave={(t) => onSaveMemory?.(t)}
+          />
+
           <div className="card">
             <h4>Network</h4>
             <div className="cdesc">LocalHostedAI never needs the internet after models are downloaded — discovery and chat run entirely on your LAN.</div>
             <div className="rowline">
-              <div>Discovery method<div className="sub">LAN beacon probe with manual IP fallback</div></div>
+              <div>Discovery method<div className="sub">mDNS + LAN beacons with manual IP fallback</div></div>
               <span style={{ fontSize: 12.5, color: "var(--green)", fontWeight: 600 }}>● {hosts.filter((h) => h.online).length} host{hosts.length === 1 ? "" : "s"} found</span>
             </div>
           </div>
@@ -257,17 +314,17 @@ export default function Settings({ tab, setTab, theme, setTheme, hosts, onResetA
             {devices.map((d) => (
               <div className="devrow" key={d.ip}>
                 <span className="avatar" style={{ background: d.status === "approved" ? "#7A9E7E" : d.status === "denied" ? "#8C8C97" : "#B0825B" }}>
-                  {d.status === "pending" ? "?" : d.ip.slice(-1)}
+                  {d.status === "pending" ? "?" : (d.name ?? d.ip).slice(-1)}
                 </span>
                 <div>
-                  <div style={{ fontSize: 13.5 }}>{d.ip}{" "}
+                  <div style={{ fontSize: 13.5 }}>{d.name ?? d.ip}{" "}
                     {(d.status === "pending" || d.status === "denied") && (
                       <span style={{ color: d.status === "denied" ? "var(--text-faint)" : "var(--accent)", fontSize: 11, fontWeight: 700 }}>
                         · {d.status.toUpperCase()}
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>{d.status === "approved" ? "Approved device" : d.status === "denied" ? "Denied — reset to allow again" : "Requested access"}</div>
+                  <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>{d.name && <span style={{ fontFamily: "var(--mono)", marginRight: 6 }}>{d.ip}</span>}{d.status === "approved" ? "Approved device" : d.status === "denied" ? "Denied — reset to allow again" : "Requested access"}</div>
                 </div>
                 <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
                   {d.status !== "approved" && <button className="btn primary" onClick={() => approveDevice(d.ip).then(() => listDevices().then(setDevices))}>Approve</button>}

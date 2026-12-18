@@ -31,10 +31,33 @@ export interface HostConfig {
   parallel?: number;
   maxContext?: number;
   keepAwake?: boolean;
+  memoryEnabled?: boolean;
+}
+
+// ---------- memory (memory.md injected as chat context) ----------
+
+const MEM_KEY = "localhostedai.memory";
+const MEM_ON_KEY = "localhostedai.memoryOn";
+
+export async function loadMemory(): Promise<string> {
+  if (!isTauri) return localStorage.getItem(MEM_KEY) ?? "";
+  const { invoke } = await tauri();
+  return invoke<string>("load_memory");
+}
+
+export async function saveMemory(text: string): Promise<boolean> {
+  if (!isTauri) {
+    localStorage.setItem(MEM_KEY, text);
+    return true;
+  }
+  const { invoke } = await tauri();
+  return invoke<boolean>("save_memory", { text });
 }
 
 export interface DeviceRow {
   ip: string;
+  /** Human-readable identity ("Hostname · platform") when the device identified itself. */
+  name?: string | null;
   status: "approved" | "pending" | "denied";
 }
 
@@ -66,6 +89,15 @@ export interface ChatMessage {
   stats?: ChatStats;
   /** Local thumbs feedback on this response. */
   feedback?: "up" | "down";
+  /** Stable id for user messages — keys edit-branch variants ("fork from here"). */
+  vid?: string;
+}
+
+/** Alternative conversation lines produced by editing a message, Claude-style.
+ *  `alts[sel]` always equals the chat's active line; arrows cycle between them. */
+export interface VariantSet {
+  sel: number;
+  alts: ChatMessage[][];
 }
 
 /** Model families that typically emit reasoning traces (Ollama `think`, deepseek-r1, QwQ…). */
@@ -140,7 +172,8 @@ export async function discoverHosts(): Promise<HostInfo[]> {
 export async function streamChat(
   host: HostInfo,
   modelId: string,
-  history: { role: "user" | "assistant"; content: string }[],
+  // `role` is widened so callers can prepend a project system prompt.
+  history: { role: string; content: string }[],
   handlers: {
     think?: boolean;
     onToken: (t: string) => void;
@@ -311,6 +344,23 @@ export async function transcribeAudio(host: HostInfo | null, wavBlob: Blob): Pro
   throw new Error(`No speech-to-text model on ${host?.name ?? "the host"} — pull one first (e.g. \`ollama pull whisper\`).`);
 }
 
+// ---------- projects (group chats + shared instructions/knowledge) ----------
+
+export interface ProjectFile {
+  name: string;
+  size: number;
+  /** Text content for text-like files; rides along as system context. */
+  text?: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  /** Sent as the system prompt to whichever host serves a chat in this project. */
+  instructions?: string;
+  files?: ProjectFile[];
+}
+
 // ---------- session persistence (chats + tasks survive restarts) ----------
 
 export interface PersistedState {
@@ -318,9 +368,18 @@ export interface PersistedState {
   codeTasks: any[];
   activeChatId: string | null;
   activeCodeId: string | null;
+  projects?: Project[];
 }
 
 const LS_KEY = "localhostedai.sessions";
+
+export async function loadMemoryEnabledFallback(): Promise<boolean> {
+  return localStorage.getItem(MEM_ON_KEY) !== "0";
+}
+
+export async function saveMemoryEnabled(enabled: boolean): Promise<void> {
+  localStorage.setItem(MEM_ON_KEY, enabled ? "1" : "0");
+}
 
 export async function loadState(): Promise<PersistedState | null> {
   try {
@@ -494,6 +553,64 @@ export async function updaterAuthConfigured(): Promise<boolean> {
   if (!isTauri) return false;
   const { invoke } = await tauri();
   return invoke<boolean>("updater_auth_configured");
+}
+
+// ---------- task workspaces (Code-mode sandbox on this machine) ----------
+
+export interface WorkspaceFile {
+  path: string;
+  bytes: number;
+}
+
+export interface CmdOutput {
+  stdout: string;
+  stderr: string;
+  exit_code: number | null;
+  timed_out: boolean;
+}
+
+/** Absolute path of a task's workspace folder (created on demand). */
+export async function workspaceDir(taskId: string): Promise<string> {
+  const { invoke } = await tauri();
+  return invoke<string>("workspace_dir", { taskId });
+}
+
+/** Write one file into the task's workspace; returns bytes written. */
+export async function saveTaskFile(taskId: string, path: string, content: string): Promise<number> {
+  const { invoke } = await tauri();
+  return invoke<number>("save_task_file", { taskId, path, content });
+}
+
+/** List files currently in the task's workspace. */
+export async function listWorkspaceFiles(taskId: string): Promise<WorkspaceFile[]> {
+  const { invoke } = await tauri();
+  return invoke<WorkspaceFile[]>("list_workspace_files", { taskId });
+}
+
+/** Read a text file from the task's workspace. */
+export async function readTaskFile(taskId: string, path: string): Promise<string> {
+  const { invoke } = await tauri();
+  return invoke<string>("read_task_file", { taskId, path });
+}
+
+/** Run a shell command inside the task's workspace on this machine. */
+export async function runWorkspaceCommand(taskId: string, command: string, timeoutSecs?: number): Promise<CmdOutput> {
+  const { invoke } = await tauri();
+  return invoke<CmdOutput>("run_workspace_command", { taskId, command, timeoutSecs: timeoutSecs ?? null });
+}
+
+// ---------- share-by-link (LAN chat sharing through the host's gate) ----------
+
+/** Publish a chat on this machine's host; returns the LAN link to hand around. */
+export async function publishShare(title: string, chat: unknown): Promise<{ id: string; url: string }> {
+  const { invoke } = await tauri();
+  return invoke("publish_share", { title, chat });
+}
+
+/** Pull a shared chat from another machine by pasting its share link. */
+export async function fetchSharedChat(url: string): Promise<{ title: string; chat: { title?: string; messages?: { role: string; text?: string }[] } }> {
+  const { invoke } = await tauri();
+  return invoke("fetch_share", { url });
 }
 
 /** Download + verify the pending update, then restart into it. */

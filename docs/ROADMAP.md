@@ -110,7 +110,7 @@ Make it work like "Claude but local" for real households/teams.
 ## Phase 4 — Distribution & Polish (ongoing)
 
 - [ ] Code signing: Apple Developer ID + notarization; Windows Authenticode cert (or accept SmartScreen warning with docs).
-- [x] Auto-update pipeline (Tauri updater) for both platforms — signed via minisign, GitHub-release feed (`latest.json`), "Check for updates" in Settings → About. Release = push a `v*` tag; see README.
+- [x] Auto-update pipeline (Tauri updater) for both platforms — signed via minisign, served through an authenticated Cloudflare Worker proxy over the private GitHub-release feed (`latest.json` asset), per-device token in the OS credential manager, "Check for updates" in Settings → About. Release = push a `v*` tag; see README and `cloudflare/worker/README.md`.
 - [ ] Installers styled like Claude Desktop's: branded `.dmg` with drag-to-Applications background, `.msi`/`.exe` installer; silent-install options. App icon design pass to match the product identity.
 - [ ] Model download inside the app (Hugging Face GGUF fetcher w/ progress + resume) so clients can even ask hosts to pull models they're missing — ambitious, optional.
 - [ ] Telemetry-free usage stats on host dashboard (tokens served, latency).
@@ -156,4 +156,4 @@ Make it work like "Claude but local" for real households/teams.
 
 ---
 
-*Owner: David · Repo: `LocalHostedAI` · Last updated: 2026-12-15*
+*Owner: David · Repo: `LocalHostedAI` · Last updated: 2026-12-17*

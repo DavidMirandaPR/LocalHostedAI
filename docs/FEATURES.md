@@ -8,13 +8,13 @@ Status: ✅ wired and working · 🔜 planned (phase) · ➖ doesn't translate /
 | Claude feature | Status here | Notes |
 |---|---|---|
 | New chat | ✅ | `＋ New chat`, auto-titles from first message |
-| Incognito (no memory) | 🔜 Phase 3 | Chats already never leave the devices; an incognito mode would skip history persistence |
+| Incognito (no memory) | ✅ shipped | 🕶 button next to “New chat” starts a chat that lives in memory only — excluded from session-history persistence, badge shown on its sidebar row |
 | Model picker | ✅ | Auto-discovered hosts, grouped by machine, with size/quant/busy/access states |
 | Attach files/images | ➖/🔜 | Needs vision/multimodal models on the host (Phase 5); text-file attach is feasible now |
 | Web search toggle | ➖ | Hosted-service feature; a local model could get it via a search API key — out of scope for pure-LAN |
 | Research mode | 🔜 Phase 5 | Multi-step retrieval + synthesis; possible with tool-calling models |
 | Voice mode | ✅ Shipped | TTS: host's Phonon model, falls back to built-in OS voices (`say`/System.Speech). STT: host's whisper-class model, falls back to built-in whisper.cpp (model auto-downloads once) |
-| Projects (group chats, shared files, instructions) | ✅ mockup / 🔜 Phase 3 | Design locked (`mockups` screen 5); persistence next. Project instructions = system prompt to any host; project files sent as context |
+| Projects (group chats, shared files, instructions) | ✅ shipped | Persisted in session state. Instructions ride to any host as the system prompt for its chats; text-file knowledge attaches per project (`mockups` screen 5 design) |
 
 ## Actions on a chat
 
@@ -22,10 +22,10 @@ Status: ✅ wired and working · 🔜 planned (phase) · ➖ doesn't translate /
 |---|---|---|
 | Rename | ✅ | Hover ✎ or double-click the row |
 | Star / favorite (pin) | ✅ | Hover ☆ — starred chats pin to top of sidebar |
-| Move to a Project | 🔜 Phase 3 | Lands with Projects persistence |
-| Share by link | 🔜 Phase 3+ | Interesting twist: share = QR/link that lets an approved device open the chat *on your LAN* (no public URL needed) |
+| Move to a Project | ✅ | Chat context menu → “Move to project” (chats created inside a selected project join it automatically) |
+| Share by link | ✅ shipped | Chat menu → “🔗 Share…” publishes the conversation on your host's gate (`/share/<id>`, in-memory, no cloud) and shows a QR + copyable LAN link; other computers import it via “🔗 Import from link” in the chat sidebar. Works while hosting; links expire when the host restarts |
 | Delete | ✅ | Hover 🗑 |
-| Edit message → branch + version arrows | 🔜 Phase 3 | Retry covers regeneration; true branching needs a message-tree model |
+| Edit message → branch + version arrows | ✅ shipped | ✎ Edit on any user message snapshots the old line and regenerates; ‹ n/m › arrows cycle versions (variant sets persist per chat) |
 | Retry / regenerate | ✅ | ↻ Retry on the latest response — fresh generation, same prompt |
 | Copy a response | ✅ | ⧉ Copy on every finished message |
 | Thumbs up/down feedback | ✅ | 👍👎 stored per-message locally (host-side analytics could aggregate later) |
@@ -42,19 +42,19 @@ Status: ✅ wired and working · 🔜 planned (phase) · ➖ doesn't translate /
 
 | Feature | Status here | Notes |
 |---|---|---|
-| Run code & analyze files | 🔜 Phase 3 | Host executes in a per-task sandbox folder; results stream back like Code mode file cards |
-| Build files (in your repo) | ✅ partial | Code mode produces real file cards with token stats; writing to disk = next step |
+| Run code & analyze files | ✅ shipped | Claude-Code style `!command` in the composer runs a shell command inside the task's workspace (`~/.localhostedai/workspaces/<task>`); stdout/stderr/exit code come back as an inline result card and feed the next turn |
+| Build files (in your repo) | ✅ partial | File cards now have 💾 save — they write real files into the task's workspace on this computer; writing into a chosen git repo is the follow-on (worktrees row) |
 | Scheduled tasks | ➖/🔜 | Needs the host app running as daemon/tray — tray icon is Phase 4, then cron-like tasks become feasible |
 | Connectors (Gmail, Drive, Calendar, GitHub) | ➖ mostly | These are OAuth cloud services; they'd work but break the "everything stays home" promise. Optional add-ons, not core |
 | Browser use | 🔜 Phase 5 | Headless browser on the host, screenshots streamed to client |
-| Your computer's folders (desktop app) | 🔜 Phase 3 | Same as run-code: a workspace folder per task/project on the hosting machine |
+| Your computer's folders (desktop app) | ✅ partial | Per-task workspace folder with a 🗂 viewer (list, preview, copy path); full disk/folder picking is out of scope by design — sandbox stays self-contained |
 
 ## Memory
 
 | Feature | Status here | Notes |
 |---|---|---|
-| View / edit / forget saved memory | 🔜 Phase 3 | Simple `memory.md` per user injected as system prompt to whichever host serves you; editable in Settings |
-| Memory on/off in Settings | 🔜 Phase 3 | Toggle beside the above |
+| View / edit / forget saved memory | ✅ shipped | `memory.md` (next to config.json) injected as system context into every chat, ahead of project instructions; editable in Settings → General |
+| Memory on/off in Settings | ✅ shipped | Toggle in Settings → General (`memoryEnabled` in host config) |
 
 ## Claude Code session actions → our Code mode roadmap
 
@@ -62,8 +62,8 @@ Status: ✅ wired and working · 🔜 planned (phase) · ➖ doesn't translate /
 |---|---|---|
 | Start in a project folder / repo | 🔜 Phase 3 | Task = working directory on host (see Agentic) |
 | Switch models (/model) | ✅ | Model picker works everywhere; Code mode uses the selected model |
-| Plan mode | 🔜 Phase 3 | System-prompt variant: plan-then-execute turn structure |
-| Permission modes (ask / auto-accept) | 🔜 Phase 3 | Applies once tasks can write files on the host |
+| Plan mode | ✅ shipped | 📋 Plan toggle per task — system-prompt variant: model produces a numbered plan and asks for confirmation before writing code |
+| Permission modes (ask / auto-accept) | ✅ shipped | 🔒 Ask first = manual 💾 save per file card · ⚡ Auto-save = finished turns' file cards land in the workspace automatically with a notice; both persist per task |
 | CLAUDE.md project instructions (/init) | ✅ via Projects | Project instructions field = our CLAUDE.md equivalent; `/init` could scaffold one from a repo folder |
 | MCP servers & slash commands | ➖/🔜 | Host-side capability; interesting later (host exposes tools to clients) |
 | Resume / continue sessions | ✅ partial | Sessions persist per task on the host's KV cache until idle-release; true cross-restart resume needs message-store persistence (Phase 3, same work as Projects) |
@@ -71,8 +71,8 @@ Status: ✅ wired and working · 🔜 planned (phase) · ➖ doesn't translate /
 | Fork subagents | ➖ | Claude-specific cache-inheritance optimization; less relevant with one local engine (slots already share the prompt cache) |
 | **Worktree isolation** (parallel sessions don't collide on files) | 🔜 Phase 3+ | Maps directly: each Code-mode task gets its own folder/worktree on the host when tasks start writing files. Host capacity panel already shows free slots to run parallel tasks |
 | Rewind / checkpoints (/rewind, Esc×2) | 🔜 Phase 4 | Needs file snapshots per turn — pairs with worktrees |
-| Clear context (/clear) | ✅ partial | Session ctx meter + Release button frees the host slot; in-window clear is a button away (Phase 3 polish) |
-| Compact (/compact) | 🔜 Phase 3 | Summarize session into fewer tokens via the same model; ctx meter already warns when near the limit |
+| Clear context (/clear) | ✅ shipped | Chat context menu → 🧹 “Clear context” wipes messages + edit branches but keeps the chat itself |
+| Compact (/compact) | ✅ shipped | Click the ctx ring to have the model summarize the conversation; the summary replaces the thread (guarded until ≥4 messages, works mid-streaming like Claude's /compact) |
 | Interrupt mid-task (Esc) | ✅ | ■ stop button aborts the SSE stream and frees generation immediately |
 | Rename / delete sessions | ✅ | Code-mode tasks: rename/delete parity is a small Phase 3 addition (chat rows already have it) |
 | Open a PR from changes | ➖/🔜 | Only meaningful when tasks write to git repos on the host — natural follow-on to worktrees |

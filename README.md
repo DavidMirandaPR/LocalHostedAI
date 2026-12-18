@@ -11,9 +11,9 @@
   - **Chat ⇄ Code mode switch** (Code mode = task list, diff cards, session/slot meter, telemetry)
   - Settings: General (appearance/light-dark) + Hosting controls wired to the real backend
 - ✅ Real engine integration: probes Ollama (`:11434`), LM Studio (`:1234`), llama.cpp (`:8080`) — **actual models, actual SSE chat streaming** from whatever is installed
-- ✅ LAN discovery via UDP beacon protocol (hosts answer probes with their name/port; clients fetch their `/v1/models`) + live re-scan every few seconds + "Connect by IP" escape hatch
-- ✅ Host mode: `start_hosting` verifies/launches the engine and starts advertising on the LAN; `stop_hosting` reverses it
-- ⏳ mDNS/Bonjour instead of UDP beacons, device pairing/approval enforcement, request queueing — Phase 3
+- ✅ LAN discovery: mDNS/Bonjour (`_localhostai._tcp.local`) as the primary channel **plus** a UDP beacon fallback (hosts answer probes with their name/port; clients fetch their `/v1/models`) + live re-scan every few seconds + "Connect by IP" escape hatch
+- ✅ Host mode: `start_hosting` verifies/launches the engine, advertises over both channels, and republishes when sharing/access settings change; `stop_hosting` reverses it
+- ⏳ Device pairing/approval enforcement hardening, request queueing — Phase 3
 
 ## Run the UI right now (no Rust needed)
 
@@ -36,15 +36,20 @@ npm run tauri build  # produces .dmg / .app (macOS) or .msi / .exe (Windows)
 
 ## Releases & auto-update (Phase 4)
 
-Installed apps update themselves: the Tauri updater checks
-`releases/latest/download/latest.json`, verifies the minisign signature against a
-public key baked into `src-tauri/tauri.conf.json`, and installs in place.
-The **Settings → About** tab has a "Check for updates" button with download progress.
+Installed apps update themselves through a Cloudflare Worker proxy
+(`cloudflare/worker`) that reads the private GitHub Release, rewrites asset URLs to
+its own streaming `/download/...` endpoint, and never exposes the GitHub token.
+The Tauri updater authenticates every request with a per-device `APP_AUTH_SECRET`
+stored in the OS credential manager (macOS Keychain / Windows Credential Manager)
+— pasted once in **Settings → About** on first run — verifies the minisign
+signature against a public key baked into `src-tauri/tauri.conf.json`, and installs
+in place. The **Settings → About** tab has a "Check for updates" button with
+download progress.
 
 Cutting a release is just tagging:
 
 ```bash
-git tag v0.4.0 && git push origin v0.4.0
+git tag v0.5.1 && git push origin v0.5.1
 ```
 
 The CI build then produces signed updater artifacts (`.app.tar.gz.sig`,

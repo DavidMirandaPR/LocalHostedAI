@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { HostInfo, ModelInfo } from "../lib/api";
+import type { HostInfo, ModelInfo, VariantSet } from "../lib/api";
 import { autoThinks, speakText, streamChat, type ChatMessage } from "../lib/api";
 import ModelPicker from "./ModelPicker";
 import CtxRing from "./CtxRing";
@@ -13,6 +13,12 @@ interface Props {
   onSelect: (host: HostInfo, model: ModelInfo) => void;
   onConnect?: (address: string) => Promise<void> | void;
   userName?: string;
+  /** Project context (instructions + attached knowledge), sent as system prompt. */
+  systemPrompt?: string;
+  // ----- edit branching ("fork from here") -----
+  variants?: Record<string, VariantSet>;
+  onApplyVariant: (vid: string, line: ChatMessage[]) => void;
+  onSwitchVariant: (vid: string, delta: number) => void;
 }
 
 export const fmtTok = (n?: number) => (n === undefined ? "—" : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
@@ -51,7 +57,9 @@ const SUGGESTIONS = [
   "Draft a weekly grocery list",
 ];
 
-export default function ChatView({ messages, setMessages, hosts, selected, onSelect, onConnect, userName }: Props) {
+const newVid = () => `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+export default function ChatView({ messages, setMessages, hosts, selected, onSelect, onConnect, userName, systemPrompt, variants, onApplyVariant, onSwitchVariant }: Props) {
   const who = (userName || "there").trim();
   const [draft, setDraft] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -65,6 +73,30 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
   const [playingIdx, setPlayingIdx] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [voiceErr, setVoiceErr] = useState<string | null>(null);
+
+  // ----- edit-and-branch state -----
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+
+  /** Edit a user message: snapshot the current line as an alternative, activate
+   *  the edited+truncated one, and regenerate its answer (Claude-style branch). */
+  const saveEdit = () => {
+    if (editingIdx == null) return;
+    const idx = editingIdx;
+    const text = editDraft.trim();
+    setEditingIdx(null);
+    if (!text || streaming) return;
+    const m = messages[idx];
+    if (!m || m.role !== "user" || m.text === text) return;
+    const vid = m.vid ?? newVid();
+    const line: ChatMessage[] = [
+      ...messages.slice(0, idx),
+      { ...m, vid, text },
+      { role: "assistant", text: "", streaming: true },
+    ];
+    onApplyVariant(vid, line);
+    startTurn(line.slice(0, idx + 1).map((x) => ({ role: x.role, content: x.text })));
+  };
 
   const patchLast = (patch: (m: ChatMessage) => ChatMessage) =>
     setMessages((prev) => { const c = [...prev]; c[c.length - 1] = patch(c[c.length - 1]); return c; });
@@ -125,8 +157,13 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
       return;
     }
 
+    // Project context rides as a system prompt — never stored in the thread itself.
+    const hist = systemPrompt
+      ? [{ role: "system", content: systemPrompt }, ...history]
+      : history;
+
     // Real engine (Ollama / LM Studio / llama.cpp) — stream SSE with usage stats.
-    streamChat(selected.host, selected.model.id, history, {
+    streamChat(selected.host, selected.model.id, hist, {
       think,
       onToken,
       onThinking,
@@ -140,7 +177,7 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
     if (!text || streaming) return;
     setDraft("");
     const history = [...messages.map((m) => ({ role: m.role, content: m.text })), { role: "user" as const, content: text }];
-    setMessages((prev) => [...prev, { role: "user", text }, { role: "assistant", text: "", streaming: true }]);
+    setMessages((prev) => [...prev, { role: "user", text, vid: newVid() }, { role: "assistant", text: "", streaming: true }]);
     startTurn(history);
   };
 
@@ -152,6 +189,54 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
     if (ui < 0) return;
     setMessages((prev) => [...prev.slice(0, ui + 1), { role: "assistant", text: "", streaming: true }]);
     startTurn(messages.slice(0, ui + 1).map((m) => ({ role: m.role, content: m.text })));
+  };
+
+  /** Claude-style /compact: summarize the whole conversation into one replacement message. */
+  const compact = () => {
+    if (streaming || messages.length < 4) return;
+    setStreaming(true);
+    startRef.current = performance.now();
+    contentSeenRef.current = false;
+
+    let acc = "";
+    const history: { role: "user" | "assistant"; content: string }[] = [
+      ...messages.map((m) => ({ role: m.role, content: m.text })),
+      {
+        role: "user",
+        content:
+          "Compact this conversation into a concise summary. Preserve key facts, decisions, code snippets, file paths, and any open questions so the next turn can continue seamlessly from this summary alone. Output only the summary.",
+      },
+    ];
+    const hist = systemPrompt
+      ? [{ role: "system" as const, content: systemPrompt }, ...history]
+      : history;
+
+    // Placeholder lets the user watch the summary stream in before it replaces the thread.
+    setMessages((prev) => [...prev, { role: "assistant", text: "", streaming: true }]);
+
+    if (!selected.host.apiBase) {
+      setMessages((prev) => [...prev.slice(0, -1), { role: "assistant", text: "⚠️ This host doesn't expose an API endpoint." }]);
+      setStreaming(false);
+      return;
+    }
+
+    streamChat(selected.host, selected.model.id, hist, {
+      think: false,
+      onToken: (tok) => { acc += tok; bufRef.current.text = (bufRef.current.text ?? "") + tok; scheduleFlush(); },
+      onThinking: () => {},
+      onError: (msg) => {
+        flushBuf();
+        setMessages((prev) => [...prev.slice(0, -1), { role: "assistant", text: `⚠️ Compact failed — ${msg}` }]);
+        setStreaming(false);
+      },
+      onDone: () => {
+        // The summary becomes the entire thread; old turns are gone from context.
+        bufRef.current = {};
+        const summary = acc.trim() || "(empty summary)";
+        setMessages(() => [{ role: "assistant", text: summary, thinkOpen: false }]);
+        setStreaming(false);
+      },
+    });
   };
 
   /** Voice mode: read a message aloud with the host's TTS model (Phonon). */
@@ -234,6 +319,18 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
                     {m.role === "assistant" && (
                       <span className="src">via {selected.host.name}{m.stats?.tokPerSec !== undefined ? ` · ${m.stats.tokPerSec.toFixed(1)} tok/s` : ""}</span>
                     )}
+                    {/* Version arrows appear once this message has been edited (branched). */}
+                    {m.role === "user" && m.vid && (() => {
+                      const vs = variants?.[m.vid];
+                      if (!vs || vs.alts.length < 2) return null;
+                      return (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 3, marginLeft: 8, fontSize: 11, color: "var(--text-faint)" }}>
+                          <button className="rowmore" title="Previous version" disabled={streaming} onClick={() => onSwitchVariant(m.vid!, -1)}>‹</button>
+                          {vs.sel + 1}/{vs.alts.length}
+                          <button className="rowmore" title="Next version" disabled={streaming} onClick={() => onSwitchVariant(m.vid!, 1)}>›</button>
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   {/* Claude-style collapsible thinking block */}
@@ -262,7 +359,24 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
                     );
                   })()}
 
-                  <div className="mbody">{renderBody(m.text, m.streaming)}</div>
+                  {editingIdx === i ? (
+                    <div style={{ marginTop: 4 }}>
+                      <textarea
+                        className="inp" autoFocus rows={3}
+                        style={{ width: "100%", resize: "vertical", fontSize: 13 }}
+                        value={editDraft}
+                        onChange={(e) => setEditDraft(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(); } if (e.key === "Escape") setEditingIdx(null); }}
+                      />
+                      <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                        <button className="btn primary" onClick={saveEdit}>Save &amp; regenerate</button>
+                        <button className="btn" onClick={() => setEditingIdx(null)}>Cancel</button>
+                        <span style={{ alignSelf: "center", fontSize: 11, color: "var(--text-faint)" }}>Old version stays reachable with ‹ › arrows.</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mbody">{renderBody(m.text, m.streaming)}</div>
+                  )}
 
                   {/* Token consumption for this turn */}
                   {m.stats && (
@@ -283,6 +397,12 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
                         onClick={() => speak(i, m.text)}
                       >{playingIdx === i ? "⏹ Stop" : "🔊 Read"}</button>
                       <button title="Copy" onClick={() => copyMsg(i)}>{copiedIdx === i ? "✓ Copied" : "⧉ Copy"}</button>
+                      {m.role === "user" && editingIdx !== i && (
+                        <button
+                          title="Fork from here — reword this message and regenerate; old versions stay behind ‹ › arrows"
+                          onClick={() => { setEditingIdx(i); setEditDraft(m.text); }}
+                        >⎇ Fork</button>
+                      )}
                       {m.role === "assistant" && i === messages.length - 1 && (
                         <button title="Generate a new response from the same prompt" onClick={regenerate}>↻ Retry</button>
                       )}
@@ -329,7 +449,13 @@ export default function ChatView({ messages, setMessages, hosts, selected, onSel
             </button>
             <MicButton host={selected.host} onTranscript={(t) => setDraft((d) => (d ? `${d} ${t}` : t))} />
             <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
-              <CtxRing used={ctxUsed} />
+              <span
+                title={messages.length >= 4 ? "Click to compact this conversation into a summary" : "Not enough context to compact yet"}
+                onClick={() => messages.length >= 4 && compact()}
+                style={{ cursor: messages.length >= 4 && !streaming ? "pointer" : "default", display: "inline-flex", opacity: messages.length >= 4 && !streaming ? 1 : 0.6 }}
+              >
+                <CtxRing used={ctxUsed} />
+              </span>
               <ModelPicker hosts={hosts} selected={selected} open={pickerOpen} setOpen={setPickerOpen} onSelect={onSelect} onConnect={onConnect} up compact />
               <button className={`sendbtn ${streaming ? "stop" : ""}`} title={streaming ? "Stop generating" : "Send"} onClick={streaming ? stop : send}>
                 {streaming ? "■" : "↑"}
