@@ -52,6 +52,7 @@ jobs:
       # secrets exist — an empty-but-set APPLE_CERTIFICATE makes `tauri build`
       # attempt a cert import and fail. See docs/RELEASE.md for how to create them.
       - name: Enable Apple signing when configured
+        shell: bash
         run: |
           set -eu
           put() { [ -n "$2" ] && echo "$1=$2" >> "$GITHUB_ENV" || true; }
